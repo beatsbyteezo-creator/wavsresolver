@@ -305,7 +305,7 @@ function getTitleBarStyle(theme) {
 function createWindow() {
   const appIcon = getAppIcon();
   mainWindow = new BrowserWindow({
-    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#f2eff6' : '#181622', title: 'WavsResolver', autoHideMenuBar: true,
+    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#f2eff6' : '#192630', title: 'WavsResolver', autoHideMenuBar: true,
     icon: getAppWindowIconPath(),
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: getTitleBarStyle(appSettings.theme) } : {}),
     webPreferences: { partition: 'persist:wavs-personal', preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }

@@ -3385,11 +3385,9 @@ body[data-theme="light"] .pack-loading-track::after { background: linear-gradien
 
 /* Keep the background continuous behind the content and across both edges. */
 body[data-theme="dark"] {
-  background: radial-gradient(ellipse at 0% 0%, #29d14a5c, transparent 46%),
-    radial-gradient(ellipse at 103% 14%, #10b9893e, transparent 47%),
-    radial-gradient(ellipse at -6% 65%, #7344d762, transparent 53%),
-    radial-gradient(ellipse at 102% 78%, #7341d250, transparent 48%),
-    radial-gradient(ellipse at 44% 124%, #c733a95e, transparent 59%), #171520;
+  background: radial-gradient(ellipse at 22% -18%, #2b424f 0%, transparent 58%),
+    radial-gradient(ellipse at 98% 5%, #20323d 0%, transparent 55%),
+    linear-gradient(165deg, #192630 4%, #141d24 50%, #10161a 100%);
 }
 body[data-theme="light"] {
   background: radial-gradient(ellipse at 0% 0%, #b8ebb9ba, transparent 45%),

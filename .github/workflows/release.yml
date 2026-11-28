@@ -7,15 +7,14 @@ on:
         description: "Versão desta publicação"
         required: true
         type: string
-        default: "1.2.13"
+        default: "1.2.14"
       release_notes:
         description: "Notas que aparecerão no card de atualização"
         required: true
         type: string
         default: |
           ## Novidades
-          - A prévia continua tocando quando você alterna para outro aplicativo.
-          - Fundo mais suave nos temas claro e escuro.
+          - Novo fundo azul-petróleo e grafite no tema escuro.
 
 permissions:
   contents: write
