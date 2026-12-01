@@ -4,7 +4,6 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
-const registerSocialCloud = require('./social-cloud.cjs');
 
 app.setName('WavsResolver');
 const windowsAppUserModelId = 'com.nyoandwhite.wavsresolver';
@@ -220,7 +219,7 @@ function pathReservationKey(filePath) {
   return process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
 }
 
-function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFolderName = '', socialShare) {
+function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFolderName = '') {
   let url;
   try { url = new URL(rawUrl); } catch { throw new Error('O link da prévia MP3 é inválido.'); }
   if (url.protocol !== 'https:' || url.hostname !== 'cdn.wavs.com' || !url.pathname.toLowerCase().endsWith('.mp3')) {
@@ -265,7 +264,7 @@ function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFo
   if (alreadyExists || alreadyInProgress) {
     return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress };
   }
-  const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory, socialShare });
+  const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory });
   try {
     mainWindow.webContents.downloadURL(url.href);
   } catch (error) {
@@ -455,7 +454,6 @@ ipcMain.handle('open-app-update-release', () => {
 });
 
 ipcMain.handle('get-app-version', () => app.getVersion());
-registerSocialCloud({ ipcMain, app, getSettings: () => appSettings, persistSettings: persistAppSettings });
 ipcMain.handle('download-app-update', async () => {
   if (!appUpdateAvailable) return { ok: false, message: 'Não há uma atualização disponível agora.' };
   if (appUpdateDownloaded) {
@@ -898,9 +896,9 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage, rawCreator) => 
   }
 });
 
-ipcMain.handle('download-sample-preview', async (_event, url, title, tempo, author, folderName, socialShare) => {
+ipcMain.handle('download-sample-preview', async (_event, url, title, tempo, author, folderName) => {
   try {
-    const download = startSamplePreviewDownload(url, title, tempo, author, folderName, socialShare);
+    const download = startSamplePreviewDownload(url, title, tempo, author, folderName);
     return { status: 'started', ...download };
   } catch (error) {
     return { status: 'error', message: error.message || 'Não consegui iniciar o download da prévia.' };
@@ -975,7 +973,7 @@ app.whenReady().then(() => {
       reservedPaths.delete(pathReservationKey(destination));
       activeDownloads.delete(itemUrl);
       clearDownloadRequest(itemUrl, request);
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-finished', { downloadId: itemUrl, filename: path.basename(destination), state, path: destination, socialShare: request?.socialShare });
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-finished', { downloadId: itemUrl, filename: path.basename(destination), state, path: destination });
     });
     if (request?.cancelled) item.cancel();
   });

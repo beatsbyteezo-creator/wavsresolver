@@ -14,8 +14,8 @@ O instalador ainda não tem assinatura digital; o Windows pode exibir um aviso n
 
 - Explorar packs recentes, filtrar por gênero e período e ordenar resultados.
 - Pesquisar packs, samples e criadores e ir direto à sample encontrada.
-- Abrir packs diretamente por link e consultar perfis públicos de criadores.
-- Salvar packs favoritos neste computador e compartilhar atividade com um grupo de amigos.
+- Consultar perfis públicos de criadores.
+- Salvar packs favoritos neste computador.
 - Reproduzir previews com waveform, controle de volume, repetição e atalhos.
 - Baixar previews MP3 individualmente ou baixar um pack inteiro.
 - Alterar tema e manter preferências entre execuções.

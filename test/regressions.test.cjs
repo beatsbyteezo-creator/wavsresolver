@@ -25,7 +25,6 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   await vm.runInNewContext(player + '\nplaySample(0)', {
     filteredSamples: [{ mp3: audio.src }],
     currentPack: { pack: {} },
-    snapshotPack: (pack) => pack,
     activeSampleIndex: 0,
     activePackPreviewId: null,
     stopPackHoverPreview() {},
@@ -43,8 +42,7 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   assert.deepEqual(messages, ['Prévia indisponível']);
 });
 
-test('sair do pack restaura o botão mesmo com uma requisição pendente', async () => {
-  const loadButton = {};
+test('sair do pack ignora a resposta de uma requisição pendente', async () => {
   let resolvePack;
   const loadPack = () => new Promise((resolve) => { resolvePack = resolve; });
   const attributes = {};
@@ -65,8 +63,6 @@ test('sair do pack restaura o botão mesmo com uma requisição pendente', async
     creatorProfile: null,
     creatorProfileLoading: false,
     creatorProfileError: '',
-    input: {},
-    loadButton,
     loadingIndicatorMarkup: (text) => text,
     panel: {
       classList,
@@ -81,13 +77,11 @@ test('sair do pack restaura o botão mesmo com uma requisição pendente', async
   const close = section('renderer.js', 'function clearPackView()', 'function resetCatalogFilters()');
   const open = section('renderer.js', 'function renderPendingPack(', 'function openPackById(');
   const pending = vm.runInContext(close + open + '\nopenPack("test")', ctx);
-  assert.equal(loadButton.disabled, true);
+  assert.equal(attributes['aria-busy'], 'true');
   vm.runInContext('clearPackView()', ctx);
-  assert.equal(loadButton.disabled, false);
   assert.equal(attributes['aria-busy'], 'false');
   resolvePack({ ok: true });
   await pending;
-  assert.equal(loadButton.disabled, false);
 
   ctx.appShell.scrollTop = 240;
   const failed = vm.runInContext('openPack("test")', ctx);
@@ -167,7 +161,6 @@ test('o catálogo inicia durante a verificação silenciosa e não reinicia apó
   const ctx = vm.createContext({
     appLayout: layout,
     appUpdateOverlay: overlay,
-    socialOverlay: { classList: { contains: () => true } },
     appUpdateState: 'checking',
     appUpdatePreviousFocus: null,
     catalogStarted: false,

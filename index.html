@@ -19,7 +19,6 @@
         <button id="nav-home" class="sidebar-link sidebar-home-link is-active" type="button" aria-current="page"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg></span>Home</button>
         <button id="nav-explore" class="sidebar-link" type="button"><span aria-hidden="true">⌕</span>Explorar</button>
         <button id="nav-favorites" class="sidebar-link" type="button"><span aria-hidden="true">♡</span>Packs salvos<span id="favorites-count" class="sidebar-count">0</span></button>
-        <button id="nav-friends" class="sidebar-link" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20m6-8a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6-7.5a4 4 0 0 1 0 7.7m2 3.3a3.5 3.5 0 0 1 2 3.2V20"></path></svg></span>Amigos</button>
         <button id="theme-toggle" class="sidebar-link theme-toggle" type="button" aria-label="Mudar para tema claro" aria-pressed="false"><span aria-hidden="true">&#9788;</span>Tema claro</button>
       </nav>
       <div class="sidebar-note"><span class="sidebar-note-dot"></span><span class="sidebar-source">Catálogo público WAVS</span></div>
@@ -34,12 +33,6 @@
       
           <div class="topbar-destination"><div><span class="destination-label">PASTA DAS SAMPLES</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div>
     </header>
-    <section id="link-access" class="link-access" aria-label="Abrir pack por link">
-      <form id="pack-form" class="link-form">
-        <div class="link-form-heading"><span class="link-form-icon" aria-hidden="true">↗</span><div><h2>Abrir pack por link</h2><p>Cole aqui o link de qualquer pack WAVS.</p></div></div>
-        <div class="input-row"><input id="pack-url" type="url" placeholder="https://wavs.com/packs/12345" autocomplete="url" aria-label="Link do pack WAVS" required><button id="load-button" type="submit">Mostrar pack <span aria-hidden="true">→</span></button></div>
-      </form>
-    </section>
     <div id="download-status" class="download-status hidden" role="status" aria-live="polite" aria-atomic="true"><span class="download-status-icon" aria-hidden="true"><span id="download-update-icon" class="download-update-icon hidden"><span class="download-update-icon-base">W</span><span class="download-update-icon-fill">W</span></span><img id="download-artwork" class="hidden" alt=""></span><span id="download-message"></span><div class="download-progress-track"><progress id="download-progress-bar" class="download-progress-bar hidden" max="100" value="0" aria-label="Progresso do download"></progress></div><button id="cancel-download" class="cancel-download hidden" type="button">Cancelar</button><button id="dismiss-download-status" class="dismiss-download-status" type="button" aria-label="Fechar aviso">×</button></div>
     <p id="status" class="global-status" aria-live="polite"></p>
     <section id="pack-panel" class="pack-panel hidden"></section>
@@ -72,31 +65,6 @@
     </section>
     <footer><span>Metadados e prévias do catálogo público do WAVS.</span><span>Baixe as prévias MP3 disponíveis diretamente para a pasta escolhida.</span><span class="app-credit">Developed by Nyo and White</span></footer>
     </main>
-  </div>
-  <div id="social-overlay" class="social-overlay hidden" aria-hidden="true">
-    <section class="social-dialog" role="dialog" aria-modal="true" aria-labelledby="social-title">
-      <div class="social-dialog-header"><div><p class="catalog-eyebrow">WAVSRESOLVER SOCIAL</p><h2 id="social-title">Seus amigos</h2></div><button id="social-close" class="social-close" type="button" aria-label="Fechar">×</button></div>
-      <p id="social-status" class="social-status" aria-live="polite">Entre ou crie uma conta para compartilhar atividade com seus amigos.</p>
-      <div id="social-auth-view" class="social-view">
-        <label>Seu nome<input id="social-display-name" type="text" maxlength="32" autocomplete="nickname" placeholder="Como seus amigos te veem"></label>
-        <label>Email<input id="social-email" type="email" maxlength="254" autocomplete="email" placeholder="voce@email.com"></label>
-        <label>Senha<input id="social-password" type="password" minlength="8" autocomplete="current-password" placeholder="Pelo menos 8 caracteres"></label>
-        <div class="social-actions"><button id="social-sign-in" type="button">Entrar</button><button id="social-sign-up" type="button">Criar conta</button></div>
-      </div>
-      <div id="social-group-setup" class="social-view hidden">
-        <p id="social-account-label" class="social-account-label"></p>
-        <p class="social-privacy-note">Ao entrar, os membros do grupo poderão ver suas próximas curtidas, packs salvos e downloads. Os packs já salvos neste computador também serão sincronizados; arquivos de áudio e caminhos das pastas nunca são enviados.</p>
-        <label>Seu nome no grupo<input id="social-group-display-name" type="text" maxlength="32" autocomplete="nickname" placeholder="Seu nome"></label>
-        <div class="social-group-options"><div><h3>Criar grupo</h3><label>Nome do grupo<input id="social-group-name" type="text" maxlength="48" placeholder="Meu grupo"></label><button id="social-create-group" type="button">Criar grupo e gerar convite</button></div><div><h3>Entrar com convite</h3><label>Código de convite<input id="social-invite-input" type="text" maxlength="64" placeholder="Código que seu amigo enviou"></label><button id="social-join-group" type="button">Entrar no grupo</button></div></div>
-        <button id="social-sign-out-setup" class="social-text-button" type="button">Sair da conta</button>
-      </div>
-      <div id="social-group-view" class="social-view hidden">
-        <div class="social-group-summary"><div><span class="social-online-dot"></span><strong id="social-group-name-label"></strong></div><button id="social-sign-out" class="social-text-button" type="button">Sair</button></div>
-        <div id="social-invite-card" class="social-invite-card hidden"><span>Convide seus amigos com este código</span><strong id="social-invite-code"></strong><button id="social-copy-invite" type="button">Copiar convite</button></div>
-        <div class="social-feed-heading"><h3>Atividade do grupo</h3><button id="social-refresh" type="button">Atualizar</button></div>
-        <div id="social-activity-list" class="social-activity-list"></div>
-      </div>
-    </section>
   </div>
   <div id="app-update-overlay" class="app-update-overlay hidden" aria-hidden="true" data-state="current">
     <section class="app-update-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="app-update-title" aria-describedby="app-update-version">
