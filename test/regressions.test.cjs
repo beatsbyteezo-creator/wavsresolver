@@ -25,6 +25,7 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   await vm.runInNewContext(player + '\nplaySample(0)', {
     filteredSamples: [{ mp3: audio.src }],
     currentPack: { pack: {} },
+    snapshotPack: (pack) => pack,
     activeSampleIndex: 0,
     activePackPreviewId: null,
     stopPackHoverPreview() {},
@@ -54,6 +55,7 @@ test('sair do pack restaura o botão mesmo com uma requisição pendente', async
     sampleWaveformObserver: undefined,
     appShell: {},
     findPackById: () => null,
+    escapeHtml: (value) => value,
     URL,
     currentPack: null,
     stopBottomPlayer() {},
@@ -165,6 +167,7 @@ test('o catálogo inicia durante a verificação silenciosa e não reinicia apó
   const ctx = vm.createContext({
     appLayout: layout,
     appUpdateOverlay: overlay,
+    socialOverlay: { classList: { contains: () => true } },
     appUpdateState: 'checking',
     appUpdatePreviousFocus: null,
     catalogStarted: false,

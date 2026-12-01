@@ -6,7 +6,7 @@
     "type": "git",
     "url": "https://github.com/beatsbyteezo-creator/wavsresolver.git"
   },
-  "version": "1.2.14",
+  "version": "1.2.15",
   "private": true,
   "description": "App pessoal para explorar e baixar samples pelo WAVS oficial.",
   "main": "main.cjs",
@@ -26,6 +26,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "social-cloud.cjs",
       "renderer.js",
       "index.html",
       "styles.css",

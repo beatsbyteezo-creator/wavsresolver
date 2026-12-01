@@ -53,6 +53,24 @@ let homeRevealObserver = null;
 const favoritesCount = document.querySelector('#favorites-count');
 const exploreNavigationButton = document.querySelector('#nav-explore');
 const favoritesNavigationButton = document.querySelector('#nav-favorites');
+const friendsNavigationButton = document.querySelector('#nav-friends');
+const socialOverlay = document.querySelector('#social-overlay');
+const socialCloseButton = document.querySelector('#social-close');
+const socialStatus = document.querySelector('#social-status');
+const socialAuthView = document.querySelector('#social-auth-view');
+const socialGroupSetup = document.querySelector('#social-group-setup');
+const socialGroupView = document.querySelector('#social-group-view');
+const socialDisplayNameInput = document.querySelector('#social-display-name');
+const socialEmailInput = document.querySelector('#social-email');
+const socialPasswordInput = document.querySelector('#social-password');
+const socialGroupDisplayNameInput = document.querySelector('#social-group-display-name');
+const socialGroupNameInput = document.querySelector('#social-group-name');
+const socialInviteInput = document.querySelector('#social-invite-input');
+const socialAccountLabel = document.querySelector('#social-account-label');
+const socialGroupNameLabel = document.querySelector('#social-group-name-label');
+const socialInviteCard = document.querySelector('#social-invite-card');
+const socialInviteCode = document.querySelector('#social-invite-code');
+const socialActivityList = document.querySelector('#social-activity-list');
 const homeNavigationButton = document.querySelector('#nav-home');
 const themeToggleButton = document.querySelector('#theme-toggle');
 const catalogTitle = document.querySelector('#catalog-title');
@@ -82,6 +100,13 @@ let packRequestVersion = 0;
 let catalogPacks = [];
 let filteredCatalogPacks = [];
 let favoritePacks = [];
+let socialState = { signedIn: false, groupId: '', groupName: '', email: '', myDisplayName: '' };
+let socialPackActions = new Set();
+let socialActivityTimer = null;
+let socialPreviousFocus = null;
+let socialActivityRequest = 0;
+let socialFavoritesSyncPromise = null;
+let favoritePacksReady = Promise.resolve();
 let catalogView = 'explore';
 let sidebarSection = 'home';
 let appUpdateState = 'checking';
@@ -609,8 +634,10 @@ function packCardMarkup(pack) {
     ? `<img class="catalog-creator-avatar" src="${escapeHtml(creatorAvatar)}" alt="" loading="lazy">`
     : '<span class="catalog-creator-avatar catalog-creator-avatar-fallback" aria-hidden="true">W</span>';
   const saved = favoritePacks.some((favorite) => String(favorite.id) === String(pack.id));
+  const liked = socialPackActions.has(`like:${pack.id}`);
+  const socialLikeMarkup = socialState.groupId ? `<button class="social-like-button${liked ? ' is-active' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${liked ? 'Descurtir pack' : 'Curtir pack'}" aria-pressed="${liked}" title="${liked ? 'Descurtir pack' : 'Curtir pack'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H4V10h3Zm3 11h7.2a2 2 0 0 0 1.96-1.6l1.5-7.5A2 2 0 0 0 18.7 9H14l.65-3.2A2.4 2.4 0 0 0 12.3 3L8 9.5v9.6A2 2 0 0 0 10 21Z"/></svg></button>` : '';
   const sampleCount = pack.audio_count == null ? 'Pack WAVS' : `${Number(pack.audio_count || 0)} samples`;
-  return `<article class="catalog-card" data-pack-id="${escapeHtml(pack.id)}"><div class="catalog-media-shell"><button class="catalog-open catalog-cover-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-media">${coverMarkup}<span class="catalog-card-overlay">${pack.is_free ? '<span class="catalog-badge">GRÁTIS</span>' : ''}<span class="catalog-arrow" aria-hidden="true">↗</span></span></span></button><button class="catalog-preview-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Ouvir prévia de ${escapeHtml(pack.title)}" aria-pressed="false" title="Ouvir prévia"><svg class="preview-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="preview-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></button><button class="favorite-pack-button${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}" title="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}">${saved ? '♥' : '♡'}</button></div><button class="catalog-open catalog-card-body" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-pack-title">${escapeHtml(pack.title)}</span><span class="catalog-meta">${genres.slice(0, 2).map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}</span>${age ? `<span class="catalog-age${isNew ? ' is-new' : ''}">◷ ${escapeHtml(age)}</span>` : ''}</button><div class="catalog-card-footer"><div class="catalog-card-author"><button class="catalog-creator-link${isNew ? ' is-new' : ''}" type="button" data-creator-id="${escapeHtml(creatorId)}" data-creator-username="${escapeHtml(creatorUsername)}" data-creator-display="${escapeHtml(creator)}" aria-label="Abrir perfil de ${escapeHtml(creator)}">${creatorAvatarMarkup}<span>${escapeHtml(creator)}</span></button>${isNew ? '<span class="new-pack-badge">NEW</span>' : ''}</div><span>${sampleCount}</span></div></article>`;
+  return `<article class="catalog-card" data-pack-id="${escapeHtml(pack.id)}"><div class="catalog-media-shell"><button class="catalog-open catalog-cover-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-media">${coverMarkup}<span class="catalog-card-overlay">${pack.is_free ? '<span class="catalog-badge">GRÁTIS</span>' : ''}<span class="catalog-arrow" aria-hidden="true">↗</span></span></span></button><button class="catalog-preview-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Ouvir prévia de ${escapeHtml(pack.title)}" aria-pressed="false" title="Ouvir prévia"><svg class="preview-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="preview-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></button>${socialLikeMarkup}<button class="favorite-pack-button${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}" title="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}">${saved ? '♥' : '♡'}</button></div><button class="catalog-open catalog-card-body" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-pack-title">${escapeHtml(pack.title)}</span><span class="catalog-meta">${genres.slice(0, 2).map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}</span>${age ? `<span class="catalog-age${isNew ? ' is-new' : ''}">◷ ${escapeHtml(age)}</span>` : ''}</button><div class="catalog-card-footer"><div class="catalog-card-author"><button class="catalog-creator-link${isNew ? ' is-new' : ''}" type="button" data-creator-id="${escapeHtml(creatorId)}" data-creator-username="${escapeHtml(creatorUsername)}" data-creator-display="${escapeHtml(creator)}" aria-label="Abrir perfil de ${escapeHtml(creator)}">${creatorAvatarMarkup}<span>${escapeHtml(creator)}</span></button>${isNew ? '<span class="new-pack-badge">NEW</span>' : ''}</div><span>${sampleCount}</span></div></article>`;
 }
 
 function stopPackHoverPreview(card = null) {
@@ -677,6 +704,7 @@ async function playPackHoverPreview(card) {
     for (const [key, value] of Object.entries({ url, title: pack.title || 'wavs-pack-preview', tempo: '', author: creator })) {
       bottomPlayerDownload.dataset[key] = String(value);
     }
+    bottomPlayerDownload.downloadPack = snapshotPack(pack);
     bottomPlayerWaveform.waveformPeaks = null;
     bottomPlayerWaveform.classList.add('waveform-loading');
     bottomPlayerWaveform.classList.remove('waveform-unavailable');
@@ -747,6 +775,9 @@ function bindPackOpenButtons(container) {
   });
   container.querySelectorAll('.favorite-pack-button').forEach((button) => {
     button.addEventListener('click', () => toggleFavoritePack(button.dataset.packId));
+  });
+  container.querySelectorAll('.social-like-button').forEach((button) => {
+    button.addEventListener('click', () => toggleSocialPackAction(button.dataset.packId, 'like'));
   });
 }
 
@@ -911,11 +942,27 @@ async function toggleFavoritePack(packId) {
     }
     favoritePacks = result.favoritePacks || [];
     favoritesCount.textContent = String(favoritePacks.length);
+    let syncError = '';
+    if (socialState.groupId) {
+      const actionKey = `save:${pack.id}`;
+      const hasCloudSave = socialPackActions.has(actionKey);
+      if (hasCloudSave !== Boolean(result.saved)) {
+        const cloudResult = await window.wavsResolver.socialTogglePackAction(snapshotPack(pack), 'save')
+          .catch((error) => ({ ok: false, message: error.message }));
+        if (cloudResult.ok) {
+          if (cloudResult.active) socialPackActions.add(actionKey);
+          else socialPackActions.delete(actionKey);
+        } else {
+          syncError = cloudResult.message || 'Falha ao comunicar com Amigos.';
+        }
+      }
+    }
     updateCatalogNavigation();
-    setStatus(result.saved ? 'Pack salvo neste computador.' : 'Pack removido dos salvos.', true);
+    setStatus(syncError ? 'Favoritos atualizados neste computador. A sincronização falhou: ' + syncError
+      : result.saved ? 'Pack salvo neste computador.' : 'Pack removido dos salvos.', !syncError);
     renderCatalog();
     const detailButton = panel.querySelector('.pack-favorite');
-    if (detailButton) {
+    if (detailButton && String(currentPack?.pack.id) === String(packId)) {
       const saved = favoritePacks.some((favorite) => String(favorite.id) === String(packId));
       detailButton.classList.toggle('is-saved', saved);
       detailButton.setAttribute('aria-pressed', String(saved));
@@ -976,6 +1023,220 @@ function renderPackCards(container, packs, { reveal = false, skeleton = false } 
     container.lastElementChild.remove();
   }
 }
+
+function setSocialStatus(message, kind = '') {
+  socialStatus.textContent = message || '';
+  socialStatus.classList.toggle('is-error', kind === 'error');
+  socialStatus.classList.toggle('is-success', kind === 'success');
+}
+
+function socialActionKey(action, packId) { return `${action}:${String(packId)}`; }
+
+function renderSocialActivity(items) {
+  socialActivityList.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'social-empty';
+    empty.textContent = 'Ainda não há atividade neste grupo. Downloads, curtidas e packs salvos aparecerão aqui.';
+    socialActivityList.append(empty);
+    return;
+  }
+  const verbs = { download: 'baixou', like: 'curtiu', save: 'salvou' };
+  const labels = { download: 'DOWNLOAD', like: 'CURTIDA', save: 'PACK SALVO' };
+  for (const item of items) {
+    const row = document.createElement('article');
+    row.className = 'social-activity-item';
+    const cover = document.createElement('img');
+    cover.className = 'social-activity-cover';
+    cover.alt = '';
+    cover.loading = 'lazy';
+    cover.src = safeExternalUrl(item.cover_url) || '';
+    const copy = document.createElement('div');
+    copy.className = 'social-activity-copy';
+    const title = document.createElement('strong');
+    title.textContent = `${item.display_name || 'Alguém'} ${verbs[item.action] || 'interagiu com'} ${item.pack_title || 'um pack'}`;
+    const detail = document.createElement('span');
+    detail.textContent = item.creator ? `por ${item.creator}` : 'WAVS';
+    const time = document.createElement('time');
+    time.dateTime = item.created_at || '';
+    const date = new Date(item.created_at);
+    time.textContent = Number.isNaN(date.getTime()) ? '' : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    copy.append(title, detail, time);
+    const kind = document.createElement('span');
+    kind.className = 'social-activity-kind';
+    kind.textContent = labels[item.action] || 'ATIVIDADE';
+    row.append(cover, copy, kind);
+    socialActivityList.append(row);
+  }
+}
+
+async function refreshSocialActivity(showMessage = false) {
+  if (!socialState.groupId) return;
+  const groupId = socialState.groupId;
+  const request = ++socialActivityRequest;
+  if (showMessage || !socialActivityList.childElementCount) setSocialStatus('Carregando atividade…');
+  const result = await window.wavsResolver.socialGetActivity(60).catch((error) => ({ ok: false, message: error.message }));
+  if (request !== socialActivityRequest || groupId !== socialState.groupId) return;
+  if (!result.ok) {
+    setSocialStatus(result.message || 'Não consegui carregar a atividade. Use Atualizar para tentar novamente.', 'error');
+    return;
+  }
+  renderSocialActivity(result.activity || []);
+  if (showMessage) setSocialStatus('Atividade sincronizada.', 'success');
+  else if (socialStatus.classList.contains('is-error') || socialStatus.textContent === 'Carregando atividade…') setSocialStatus('');
+}
+
+async function refreshSocialState() {
+  const result = await window.wavsResolver.socialGetState();
+  if (result?.groupId !== socialState.groupId) socialActivityList.replaceChildren();
+  socialState = result || { signedIn: false, groupId: '', groupName: '', email: '', myDisplayName: '' };
+  socialAuthView.classList.toggle('hidden', Boolean(socialState.signedIn));
+  socialGroupSetup.classList.toggle('hidden', !socialState.signedIn || Boolean(socialState.groupId));
+  socialGroupView.classList.toggle('hidden', !socialState.signedIn || !socialState.groupId);
+  setSocialStatus(socialState.groupId ? 'Carregando atividade…' : socialState.signedIn
+    ? 'Crie um grupo ou use um convite.' : 'Entre ou crie uma conta para compartilhar atividade com seus amigos.');
+  if (socialState.email) socialAccountLabel.textContent = `Conectado como ${socialState.email}`;
+  if (socialState.myDisplayName) {
+    socialDisplayNameInput.value = socialState.myDisplayName;
+    socialGroupDisplayNameInput.value = socialState.myDisplayName;
+  }
+  socialGroupNameLabel.textContent = socialState.groupName || 'Grupo de amigos';
+  socialInviteCode.textContent = socialState.inviteCode || '';
+  socialInviteCard.classList.toggle('hidden', !socialState.inviteCode);
+  socialPackActions.clear();
+  if (socialState.groupId) {
+    const actions = await window.wavsResolver.socialGetMyActions().catch(() => ({ ok: false }));
+    if (actions.ok) for (const action of actions.actions || []) socialPackActions.add(socialActionKey(action.action, action.pack_id));
+    renderCatalog();
+    await Promise.all([refreshSocialActivity(), actions.ok ? syncLocalFavoritesToSocialGroup() : null]);
+  } else {
+    renderCatalog();
+  }
+}
+
+async function syncLocalFavoritesToSocialGroup() {
+  if (!socialState.groupId || socialFavoritesSyncPromise) return socialFavoritesSyncPromise;
+  socialFavoritesSyncPromise = (async () => {
+    await favoritePacksReady;
+    for (const pack of favoritePacks) {
+      const key = socialActionKey('save', pack.id);
+      if (socialPackActions.has(key)) continue;
+      const result = await window.wavsResolver.socialTogglePackAction(snapshotPack(pack), 'save');
+      if (result.ok && result.active) socialPackActions.add(key);
+    }
+  })();
+  try { await socialFavoritesSyncPromise; }
+  finally { socialFavoritesSyncPromise = null; }
+}
+
+async function toggleSocialPackAction(packId, action) {
+  const pack = findPackById(packId);
+  if (!pack) return;
+  if (!socialState.groupId) {
+    await openSocialPanel();
+    return;
+  }
+  const result = await window.wavsResolver.socialTogglePackAction(snapshotPack(pack), action);
+  if (!result.ok) {
+    setStatus(result.message || 'Não consegui sincronizar esta ação.');
+    return;
+  }
+  const key = socialActionKey(action, packId);
+  if (result.active) socialPackActions.add(key);
+  else socialPackActions.delete(key);
+  renderCatalog();
+  if (!socialOverlay.classList.contains('hidden')) await refreshSocialActivity();
+}
+
+async function openSocialPanel() {
+  if (!socialOverlay.classList.contains('hidden')) return;
+  socialPreviousFocus = document.activeElement;
+  socialOverlay.classList.remove('hidden');
+  socialOverlay.setAttribute('aria-hidden', 'false');
+  friendsNavigationButton.classList.add('is-active');
+  appLayout.inert = true;
+  bottomPlayer.inert = true;
+  socialCloseButton.focus();
+  socialActivityTimer = setInterval(() => void refreshSocialActivity(), 30_000);
+  try { await refreshSocialState(); }
+  catch (error) { setSocialStatus(error.message || 'Não consegui abrir o painel Amigos.', 'error'); }
+}
+
+function closeSocialPanel() {
+  socialOverlay.classList.add('hidden');
+  socialOverlay.setAttribute('aria-hidden', 'true');
+  friendsNavigationButton.classList.remove('is-active');
+  clearInterval(socialActivityTimer);
+  socialActivityTimer = null;
+  appLayout.inert = !appUpdateOverlay.classList.contains('hidden');
+  bottomPlayer.inert = false;
+  if (!appLayout.inert) {
+    (socialPreviousFocus?.isConnected && socialPreviousFocus !== document.body ? socialPreviousFocus : friendsNavigationButton).focus();
+  }
+  socialPreviousFocus = null;
+}
+
+async function runSocialAction(action) {
+  setSocialStatus('Conectando…');
+  const result = await action();
+  if (!result.ok) { setSocialStatus(result.message || 'Não foi possível concluir.', 'error'); return false; }
+  return true;
+}
+
+document.querySelector('#social-sign-in').addEventListener('click', async () => {
+  const ok = await runSocialAction(() => window.wavsResolver.socialSignIn(socialEmailInput.value, socialPasswordInput.value, socialDisplayNameInput.value));
+  if (ok) { setSocialStatus('Login feito. Agora crie um grupo ou use um convite.', 'success'); await refreshSocialState(); }
+});
+document.querySelector('#social-sign-up').addEventListener('click', async () => {
+  const result = await window.wavsResolver.socialSignUp(socialEmailInput.value, socialPasswordInput.value, socialDisplayNameInput.value);
+  if (!result.ok) { setSocialStatus(result.message || 'Não foi possível criar a conta.', 'error'); return; }
+  if (result.confirmationRequired) {
+    socialGroupDisplayNameInput.value = socialDisplayNameInput.value.trim();
+    socialAuthView.classList.remove('hidden');
+    setSocialStatus('Conta criada. Confirme o email enviado pelo Supabase e depois entre no app.', 'success');
+    return;
+  }
+  await refreshSocialState();
+  setSocialStatus('Conta criada. Agora crie um grupo ou use um convite.', 'success');
+});
+document.querySelector('#social-create-group').addEventListener('click', async () => {
+  const displayName = socialGroupDisplayNameInput.value.trim();
+  const result = await window.wavsResolver.socialCreateGroup(socialGroupNameInput.value, displayName);
+  if (!result.ok) { setSocialStatus(result.message || 'Não consegui criar o grupo.', 'error'); return; }
+  await refreshSocialState();
+  if (!socialStatus.classList.contains('is-error')) setSocialStatus('Grupo criado. Compartilhe o código de convite com seus amigos.', 'success');
+});
+document.querySelector('#social-join-group').addEventListener('click', async () => {
+  const result = await window.wavsResolver.socialJoinGroup(socialInviteInput.value, socialGroupDisplayNameInput.value.trim());
+  if (!result.ok) { setSocialStatus(result.message || 'Não consegui entrar no grupo.', 'error'); return; }
+  await refreshSocialState();
+  if (!socialStatus.classList.contains('is-error')) setSocialStatus('Você entrou no grupo ' + result.groupName + '.', 'success');
+});
+document.querySelector('#social-sign-out').addEventListener('click', async () => { await window.wavsResolver.socialSignOut(); await refreshSocialState(); setSocialStatus('Você saiu da conta.'); });
+document.querySelector('#social-sign-out-setup').addEventListener('click', async () => { await window.wavsResolver.socialSignOut(); await refreshSocialState(); setSocialStatus('Você saiu da conta.'); });
+document.querySelector('#social-refresh').addEventListener('click', () => void refreshSocialActivity(true));
+document.querySelector('#social-copy-invite').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(socialInviteCode.textContent); setSocialStatus('Código copiado.', 'success'); }
+  catch { setSocialStatus(`Copie o código: ${socialInviteCode.textContent}`); }
+});
+friendsNavigationButton.addEventListener('click', () => void openSocialPanel());
+socialCloseButton.addEventListener('click', closeSocialPanel);
+socialOverlay.addEventListener('click', (event) => { if (event.target === socialOverlay) closeSocialPanel(); });
+socialOverlay.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeSocialPanel();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const controls = [...socialOverlay.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+    .filter((control) => control.getClientRects().length);
+  const index = controls.indexOf(document.activeElement);
+  const next = index < 0 ? (event.shiftKey ? controls.length - 1 : 0)
+    : (index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
+  event.preventDefault();
+  controls[next]?.focus();
+});
 
 const catalogSkeletonMarkup = Array.from({ length: 6 }, () => '<article class="catalog-skeleton" aria-hidden="true"><div class="catalog-skeleton-cover"></div><div class="catalog-skeleton-lines"><span></span><span></span><span></span></div></article>').join('');
 function renderHomeHighlights() {
@@ -1040,15 +1301,18 @@ function renderSearchSamples(visiblePacks) {
   const packIds = new Set(visiblePacks.map((pack) => String(pack.id)));
   const samples = globalSearchSamples.filter((sample) => packIds.has(String(sample.pack_id)));
   sampleSearchResults.classList.toggle('hidden', !samples.length);
-  sampleSearchList.innerHTML = samples.map((sample) => {
+  sampleSearchList.searchResults = samples;
+  sampleSearchList.innerHTML = samples.map((sample, index) => {
     const details = [sample.pack_title, sample.tempo ? sample.tempo + ' BPM' : ''].filter(Boolean).join(' · ');
-    return `<button class="sample-search-result" type="button" data-sample-pack="${escapeHtml(sample.pack_id)}"><span><strong>${escapeHtml(sample.title || "Sample WAVS")}</strong><small>${escapeHtml(details)}</small></span><span class="sample-search-open">Abrir pack <span aria-hidden="true">↗</span></span></button>`;
+    return `<button class="sample-search-result" type="button" data-sample-pack="${escapeHtml(sample.pack_id)}" data-result-index="${index}"><span><strong>${escapeHtml(sample.title || "Sample WAVS")}</strong><small>${escapeHtml(details)}</small></span><span class="sample-search-open">Ir à sample <span aria-hidden="true">↗</span></span></button>`;
   }).join('');
 }
 
 sampleSearchList.addEventListener('click', (event) => {
   const button = event.target.closest('[data-sample-pack]');
-  if (button) openPackById(button.dataset.samplePack, true);
+  if (!button) return;
+  const sample = sampleSearchList.searchResults[Number(button.dataset.resultIndex)];
+  openPackById(button.dataset.samplePack, true, true, sample);
 });
 
 function renderCatalog() {
@@ -1163,6 +1427,8 @@ function renderCatalog() {
   renderHomeHighlights();
 }
 
+let pendingCreatorProfile = {};
+
 function renderCreatorProfile() {
   const visible = Boolean(creatorProfile || creatorProfileLoading || creatorProfileError);
   updateBackButton();
@@ -1170,6 +1436,7 @@ function renderCreatorProfile() {
   document.querySelector('.catalog-heading').classList.toggle('hidden', visible);
   refreshCatalogButton.classList.toggle('hidden', visible);
   renderHomeHighlights();
+  document.body.classList.toggle('creator-profile-open', visible);
   document.body.classList.toggle('creator-profile-active', visible && Boolean(currentPack));
   if (visible && currentPack) panel.classList.add('hidden');
   else if (!visible && currentPack) panel.classList.remove('hidden');
@@ -1179,8 +1446,10 @@ function renderCreatorProfile() {
     return;
   }
   creatorProfilePanel.classList.remove('hidden');
+  creatorProfilePanel.classList.toggle('detail-pending', creatorProfileLoading);
   if (creatorProfileLoading) {
-    creatorProfilePanel.innerHTML = loadingIndicatorMarkup('Carregando perfil e packs do criador…', 'loading-indicator-card');
+    creatorProfilePanel.innerHTML = pendingDetailMarkup(pendingCreatorProfile);
+    creatorProfilePanel.querySelector('.back-home-button').addEventListener('click', navigateBack);
     creatorProfilePanel.setAttribute('aria-busy', 'true');
     return;
   }
@@ -1246,11 +1515,15 @@ async function openCreatorProfile(creator, page = 1, updateHistory = true) {
   creatorSuggestionsDismissed = true;
   renderCreatorSearchSuggestions();
   const isPageChange = isExistingProfile;
-  if (!isPageChange) creatorProfile = null;
+  if (!isPageChange) {
+    creatorProfile = null;
+    pendingCreatorProfile = { cover: creatorAvatarUrl(creator), title: creator.display || creator.username || 'Criador WAVS', label: 'Carregando perfil do criador…' };
+  }
   creatorProfileLoading = !isPageChange;
   creatorProfilePageLoading = isPageChange;
   creatorProfileError = '';
   renderCreatorProfile();
+  if (!isPageChange) appShell.scrollTop = 0;
   try {
     const result = await window.wavsResolver.loadCreatorProfile(creator.id, creator.username, creator.display, page);
     if (requestVersion !== creatorProfileRequestVersion) return;
@@ -1693,22 +1966,28 @@ window.addEventListener('popstate', (event) => {
 
 function renderPendingPack(link) {
   const knownPack = findPackById(getPackIdFromLink(link));
-  const cover = knownPack ? catalogCoverUrl(knownPack) : '';
-  const title = knownPack?.title;
-  const coverMarkup = cover
-    ? '<img class="pack-cover" src="' + escapeHtml(cover) + '" alt="">'
-    : '<div class="pack-cover pack-loading-art" aria-hidden="true"></div>';
-  const titleMarkup = title ? '<h2 class="pack-title">' + escapeHtml(title) + '</h2>' : '';
-  panel.innerHTML = '<div class="pack-navigation"><button class="back-home-button" type="button">Voltar</button></div>'
-    + '<div class="pack-head pack-loading">' + coverMarkup + '<div class="pack-info">' + titleMarkup
-    + '<div class="pack-loading-track" aria-hidden="true"></div></div></div>';
+  panel.innerHTML = pendingDetailMarkup({
+    cover: knownPack ? catalogCoverUrl(knownPack) : '',
+    title: knownPack?.title,
+    label: 'Carregando pack e samples…'
+  });
   panel.querySelector('.back-home-button')?.addEventListener('click', () => {
     if (history.state?.wavsResolverPackView || history.state?.wavsResolverCreatorView) navigateBack();
     else clearPackView();
   });
 }
 
-async function openPack(link, scrollToPack = false, updateHistory = true) {
+function pendingDetailMarkup({ cover, title, label }) {
+  const coverMarkup = cover
+    ? '<img class="pack-cover" src="' + escapeHtml(cover) + '" alt="">'
+    : '<div class="pack-cover pack-loading-art" aria-hidden="true"></div>';
+  const titleMarkup = title ? '<h2 class="pack-title">' + escapeHtml(title) + '</h2>' : '';
+  return '<div class="pack-navigation"><button class="back-home-button" type="button">Voltar</button></div>'
+    + '<div class="pack-head pack-loading" role="status" aria-label="' + escapeHtml(label) + '">' + coverMarkup
+    + '<div class="pack-info">' + titleMarkup + '<div class="pack-loading-track" aria-hidden="true"></div></div></div>';
+}
+
+async function openPack(link, scrollToPack = false, updateHistory = true, targetSample = null) {
   const keepPreview = Boolean(activePackPreviewId && getPackIdFromLink(link) === activePackPreviewId && bottomPlayerAudio.src);
   if (!keepPreview) stopPackHoverPreview();
   const requestVersion = ++packRequestVersion;
@@ -1762,6 +2041,7 @@ async function openPack(link, scrollToPack = false, updateHistory = true) {
         : 0;
       appShell.scrollTop = restoreY;
     }
+    if (targetSample) revealSearchSample(targetSample);
   } catch (error) {
     if (requestVersion !== packRequestVersion) return;
     panel.classList.add('hidden');
@@ -1784,8 +2064,29 @@ function getPackIdFromLink(link) {
   catch { return null; }
 }
 
-function openPackById(packId, scrollToPack = false, updateHistory = true) {
-  return openPack(`https://wavs.com/packs/${packId}`, scrollToPack, updateHistory);
+function openPackById(packId, scrollToPack = false, updateHistory = true, targetSample = null) {
+  return openPack('https://wavs.com/packs/' + packId, scrollToPack, updateHistory, targetSample);
+}
+
+function revealSearchSample(target) {
+  const indexById = target.id == null ? -1 : filteredSamples.findIndex((sample) => String(sample.id) === String(target.id));
+  const index = indexById >= 0 ? indexById
+    : filteredSamples.findIndex((sample) => target.mp3 ? sample.mp3 === target.mp3 : sample.title === target.title);
+  if (index < 0) {
+    setStatus('A sample encontrada na busca não está mais disponível neste pack.');
+    return;
+  }
+  const page = Math.floor(index / samplePageSize);
+  if (currentSamplePage !== page) {
+    currentSamplePage = page;
+    renderSamplePage();
+  }
+  const row = panel.querySelectorAll('.sample-list .sample')[index % samplePageSize];
+  if (!row) return;
+  row.classList.add('sample-search-match');
+  row.tabIndex = -1;
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: 'center' });
 }
 
 function formatTime(seconds) {
@@ -2192,6 +2493,7 @@ async function playSample(index) {
     tempo: sample.tempo || '',
     author: sample.user_display || sample.user_username || currentPack.pack.user?.display || currentPack.pack.user?.username || ''
   })) bottomPlayerDownload.dataset[key] = String(value);
+  bottomPlayerDownload.downloadPack = snapshotPack(currentPack.pack);
 
   if (isNewSample || bottomPlayerAudio.src !== sample.mp3) {
     bottomPlayerAudio.pause();
@@ -2344,7 +2646,11 @@ async function downloadSample(button) {
     cover: sampleCover?.src || bottomPlayerCover.src || ''
   };
   try {
-    const result = await window.wavsResolver.downloadSamplePreview(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author);
+    const result = await window.wavsResolver.downloadSamplePreview(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author, undefined,
+      socialState.groupId ? {
+        pack: button === bottomPlayerDownload ? button.downloadPack : currentPack?.pack && snapshotPack(currentPack.pack),
+        groupId: socialState.groupId
+      } : undefined);
     if (result.status === 'started') {
       activeDownloadId = result.downloadId;
       downloadPresentations.set(result.downloadId, presentation);
@@ -2375,6 +2681,7 @@ function waitForPackDownload(downloadId) {
 }
 
 async function downloadEntirePack(button) {
+  const downloadGroupId = socialState.groupId;
   if (!currentPack || activePackDownload) return;
   const pack = currentPack.pack;
   const cover = coverUrl(pack);
@@ -2498,7 +2805,10 @@ async function downloadEntirePack(button) {
     cancelDownloadButton.classList.add('hidden');
     cancelDownloadButton.disabled = false;
     activePackDownload = null;
-    if (!task.cancelled && downloaded > 0) playNotificationBubble();
+    if (downloaded > 0) {
+      playNotificationBubble();
+      void window.wavsResolver.socialRecordPackDownload(snapshotPack(pack), downloadGroupId);
+    }
     setDownloadStatus(summary, !task.cancelled && failed === 0, { title: folder, cover });
   } catch (error) {
     downloadProgressBar.classList.add('hidden');
@@ -2556,10 +2866,12 @@ form.addEventListener('submit', async (event) => {
   await openPack(input.value.trim(), false);
 });
 refreshCatalogButton.addEventListener('click', () => loadNewPacks());
-homeLink.addEventListener('click', (event) => {
-  event.preventDefault();
-  navigateHome();
-});
+for (const link of [homeLink, document.querySelector('.sidebar-brand')]) {
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    navigateHome();
+  });
+}
 catalogSearchInput.addEventListener('input', () => {
   visiblePackCount = 12;
   catalogRequestVersion += 1;
@@ -2885,6 +3197,9 @@ window.wavsResolver.onDownloadProgress((data) => {
 });
 window.wavsResolver.onDownloadFinished((data) => {
   const isPackBatchItem = Boolean(activePackDownload?.currentSampleUrl === data.downloadId);
+  if (data.state === 'completed' && data.socialShare?.pack) {
+    void window.wavsResolver.socialRecordPackDownload(data.socialShare.pack, data.socialShare.groupId);
+  }
   if (isPackBatchItem && data.downloadId) {
     const waiter = packDownloadWaiters.get(data.downloadId);
     if (waiter) {
@@ -2918,7 +3233,7 @@ window.wavsResolver.onDownloadFinished((data) => {
   setDownloadStatus(name, data.state === 'completed', presentation);
 });
 function openCatalogAfterUpdateCheck() {
-  appLayout.inert = false;
+  appLayout.inert = !socialOverlay.classList.contains('hidden');
   appUpdateOverlay.classList.add('hidden');
   appUpdateOverlay.setAttribute('aria-hidden', 'true');
   appUpdatePreviousFocus?.focus();
@@ -2939,6 +3254,7 @@ function renderAppUpdateStatus(data) {
     return;
   }
 
+  if (!socialOverlay.classList.contains('hidden')) closeSocialPanel();
   if (appUpdateOverlay.classList.contains('hidden')) appUpdatePreviousFocus = document.activeElement;
   appLayout.inert = true;
   appUpdateOverlay.classList.remove('hidden');
@@ -3028,14 +3344,11 @@ updateSampleDownloadDirectory().catch((error) => {
   sampleDestinationPath.setAttribute('aria-busy', 'false');
   setStatus(error.message || 'Não foi possível carregar a pasta das samples.');
 });
-window.wavsResolver.getFavoritePacks().then((packs) => {
+favoritePacksReady = window.wavsResolver.getFavoritePacks().then((packs) => {
   favoritePacks = Array.isArray(packs) ? packs.filter((pack) => pack && typeof pack.id === 'string' && pack.title) : [];
   favoritesCount.textContent = String(favoritePacks.length);
   updateCatalogNavigation();
   updateCatalogGenreOptions();
   renderCatalog();
 }).catch((error) => setStatus(error.message || 'Não foi possível carregar os packs salvos.'));
-
-
-
-
+refreshSocialState().catch(() => {});

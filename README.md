@@ -1,7 +1,5 @@
 # WavsResolver
 
-**Versão do projeto: 1.2.14.**
-
 Aplicativo Windows para explorar packs públicos do WAVS, ouvir previews e baixar arquivos MP3.
 
 ## Instalar
@@ -15,8 +13,9 @@ O instalador ainda não tem assinatura digital; o Windows pode exibir um aviso n
 ## Recursos
 
 - Explorar packs recentes, filtrar por gênero e período e ordenar resultados.
-- Pesquisar packs, samples e criadores; abrir perfis públicos.
-- Salvar packs favoritos neste computador.
+- Pesquisar packs, samples e criadores e ir direto à sample encontrada.
+- Abrir packs diretamente por link e consultar perfis públicos de criadores.
+- Salvar packs favoritos neste computador e compartilhar atividade com um grupo de amigos.
 - Reproduzir previews com waveform, controle de volume, repetição e atalhos.
 - Baixar previews MP3 individualmente ou baixar um pack inteiro.
 - Alterar tema e manter preferências entre execuções.
@@ -25,7 +24,7 @@ Catálogo, metadados e previews dependem da disponibilidade e das regras atuais 
 
 ## Atualizações
 
-As publicações são iniciadas manualmente pela aba **Actions**. Informe a versão desejada e as notas resumidas da release. O instalador e os arquivos do atualizador são compilados e publicados no GitHub Releases. A versão semver `1.2.0` aparece no app como `1.2`.
+As publicações são iniciadas manualmente pela aba **Actions**. Informe a versão desejada e as notas resumidas da release. O instalador e os arquivos do atualizador são compilados e publicados no GitHub Releases. O app exibe a versão da compilação.
 
 ## Desenvolvimento
 
