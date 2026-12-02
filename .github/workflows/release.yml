@@ -7,14 +7,14 @@ on:
         description: "Versão desta publicação"
         required: true
         type: string
-        default: "1.2.16"
+        default: "1.2.18"
       release_notes:
         description: "Notas que aparecerão no card de atualização"
         required: true
         type: string
         default: |
           ## Novidades
-          - O formulário de abertura por link e o painel Amigos foram removidos da interface.
+          - Novo botão de pausa circular e ajustes na nitidez dos títulos do catálogo.
 
 permissions:
   contents: write
@@ -48,7 +48,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ inputs.release_version }}
 
-      - name: Criar release antes do upload
+      - name: Gerar instalador
+        run: npm run build:win
+
+      - name: Verificar arquivos do app empacotado
+        run: |
+          node -e "const asar=require('@electron/asar'); const files=asar.listPackage('release/build/win-unpacked/resources/app.asar', {}).map(path=>path.replace(/^[\\/]+/, '').split(String.fromCharCode(92)).join('/')); const required=['node_modules/electron-updater/package.json','main.cjs']; const missing=required.filter(path=>!files.includes(path)); if(missing.length) throw new Error('Arquivos ausentes no app.asar: '+missing.join(', ')); console.log('Arquivos verificados no app.asar: '+required.join(', '));"
+          if (!(Test-Path 'release/build/win-unpacked/resources/wavs.ico')) { throw "wavs.ico ausente no pacote." }
+          if (!(Test-Path 'release/build/win-unpacked/resources/wavs.png')) { throw "wavs.png ausente; o ícone da janela não estará disponível." }
+          $updateConfigPath = 'release/build/win-unpacked/resources/app-update.yml'
+          if (!(Test-Path $updateConfigPath)) { throw "app-update.yml ausente; o instalador nao podera verificar atualizacoes." }
+          $updateConfig = Get-Content $updateConfigPath -Raw
+          if ($updateConfig -notmatch 'provider:\s*github' -or $updateConfig -notmatch 'owner:\s*beatsbyteezo-creator' -or $updateConfig -notmatch 'repo:\s*wavsresolver') { throw "app-update.yml nao aponta para a release publica esperada." }
+          Write-Output "Configuracao do atualizador verificada: $updateConfigPath"
+
+      - name: Criar rascunho e anexar arquivos
         run: |
           $appVersion = node -p "require('./package.json').version"
           $releaseNotes = $env:RELEASE_NOTES
@@ -62,30 +76,24 @@ jobs:
           $displayVersion = $appVersion -replace '\.0$', ''
           $notesPath = Join-Path $env:RUNNER_TEMP 'wavs-release-notes.md'
           [System.IO.File]::WriteAllText($notesPath, $releaseNotes, [System.Text.UTF8Encoding]::new($false))
-          gh release create "v$appVersion" --draft --target $env:GITHUB_SHA --title "WavsResolver $displayVersion" --notes-file $notesPath
+          $installer = "WavsResolver-$appVersion-Windows-x64.exe"
+          $assetNames = @($installer, "$installer.blockmap", 'latest.yml')
+          $assets = $assetNames | ForEach-Object { Join-Path 'release/build' $_ }
+          foreach ($asset in $assets) {
+            if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Arquivo ausente: $asset" }
+          }
+          gh release create "v$appVersion" @assets --draft --target $env:GITHUB_SHA --title "WavsResolver $displayVersion" --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "Não foi possível criar o rascunho com os arquivos." }
+          $uploaded = gh release view "v$appVersion" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0 -or @($assetNames | Where-Object { $_ -notin $uploaded }).Count) { throw "Arquivos da release incompletos." }
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
-
-      - name: Gerar instalador e publicar assets
-        run: npm run release:win
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verificar arquivos do app empacotado
-        run: |
-          node -e "const asar=require('@electron/asar'); const files=asar.listPackage('release/build/win-unpacked/resources/app.asar', {}).map(path=>path.replace(/^[\\/]+/, '').split(String.fromCharCode(92)).join('/')); const required=['node_modules/electron-updater/package.json','main.cjs']; const missing=required.filter(path=>!files.includes(path)); if(missing.length) throw new Error('Arquivos ausentes no app.asar: '+missing.join(', ')); console.log('Arquivos verificados no app.asar: '+required.join(', '));"
-          if (!(Test-Path 'release/build/win-unpacked/resources/wavs.ico')) { throw "wavs.ico ausente no pacote." }
-          if (!(Test-Path 'release/build/win-unpacked/resources/wavs.png')) { throw "wavs.png ausente; o ícone da janela não estará disponível." }
-          $updateConfigPath = 'release/build/win-unpacked/resources/app-update.yml'
-          if (!(Test-Path $updateConfigPath)) { throw "app-update.yml ausente; o instalador nao podera verificar atualizacoes." }
-          $updateConfig = Get-Content $updateConfigPath -Raw
-          if ($updateConfig -notmatch 'provider:\s*github' -or $updateConfig -notmatch 'owner:\s*beatsbyteezo-creator' -or $updateConfig -notmatch 'repo:\s*wavsresolver') { throw "app-update.yml nao aponta para a release publica esperada." }
-          Write-Output "Configuracao do atualizador verificada: $updateConfigPath"
 
       - name: Publicar release para o atualizador
         run: |
           $appVersion = node -p "require('./package.json').version"
           gh release edit "v$appVersion" --draft=false
+          if ($LASTEXITCODE -ne 0) { throw "Não foi possível publicar a release." }
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
