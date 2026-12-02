@@ -224,9 +224,10 @@ body.pack-view-active.creator-profile-active #top { display: block !important; }
 .bottom-player-skip .skip-bar { fill: none; stroke: currentColor; stroke-width: 2; }
 .bottom-player-toggle { width: 42px; height: 42px; border-radius: 50%; color: #111316; background: var(--accent-gradient); font-size: 15px; }
 .bottom-player-toggle svg { width: 18px; height: 18px; fill: currentColor; }
-.bottom-player-toggle .icon-pause { display: none; }
-.bottom-player-toggle.is-playing .icon-play { display: none; }
-.bottom-player-toggle.is-playing .icon-pause { display: block; }
+.sample-play svg { width: 18px; height: 18px; display: block; margin: auto; fill: currentColor; }
+.sample-play .icon-pause, .bottom-player-toggle .icon-pause { display: none; }
+:is(.sample-play, .bottom-player-toggle).is-playing .icon-play { display: none; }
+:is(.sample-play, .bottom-player-toggle).is-playing .icon-pause { display: block; }
 .bottom-player-skip:hover { color: #ddd6fe; }
 .bottom-player-toggle:hover { background: #f5f3ff; }
 .bottom-player-skip:disabled { cursor: default; opacity: .35; }
@@ -2712,7 +2713,8 @@ body.pack-view-active .sample-waveform:hover {
 
 /* Repeat the entrance motion as cards enter and leave view. */
 .catalog-card.home-reveal-pending { opacity: 0; transform: translate3d(0, 8px, 0); transition: opacity 220ms ease-out, transform 220ms ease-out; }
-.catalog-card.home-reveal-pending.home-revealed { opacity: 1; transform: translate3d(0, 0, 0); }
+.catalog-card.home-reveal-pending.home-revealed { opacity: 1; }
+.catalog-card.home-reveal-pending.home-revealed:not(.is-hovered) { transform: none; }
 .recent-list {
   scroll-behavior: smooth;
   scroll-padding-inline: 2px;
@@ -3067,6 +3069,22 @@ body[data-theme="light"] .bottom-player-volume input[type="range"]::-moz-range-t
 .catalog-preview-button[aria-pressed="true"] .preview-icon-play { display: none; }
 .catalog-preview-button[aria-pressed="true"] .preview-icon-pause { display: block; }
 
+body.pack-view-active .sample-play.is-playing,
+.bottom-player-toggle.is-playing,
+.catalog-preview-button[aria-pressed="true"] {
+  border: 0;
+  border-radius: 50%;
+  background: #777688;
+  color: #15161c;
+  box-shadow: none;
+}
+
+body.pack-view-active .sample-play.is-playing:hover,
+.bottom-player-toggle.is-playing:hover,
+.catalog-preview-button[aria-pressed="true"]:hover {
+  background: #9290a2;
+}
+
 /* Bind card emphasis to the card under the pointer and shorten the fade. */
 .catalog-card.is-hovered .catalog-cover {
   transform: scale(1);
@@ -3075,13 +3093,12 @@ body[data-theme="light"] .bottom-player-volume input[type="range"]::-moz-range-t
 .catalog-card {
   position: relative;
   z-index: 0;
-  transform: translateY(0) scale(1);
-  transform-origin: center;
+  transform: none;
   transition: transform .82s cubic-bezier(.2,.72,.24,1), box-shadow .82s ease, background .82s ease;
 }
 .catalog-card.is-hovered {
   z-index: 4;
-  transform: translateY(-6px) scale(1.014);
+  transform: translateY(-6px);
   border-color: var(--glass-soft-line);
   background: linear-gradient(145deg, rgba(255,255,255,.105), rgba(255,255,255,.025));
   box-shadow: 0 15px 30px rgba(0,0,0,.24);
