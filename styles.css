@@ -1,7 +1,26 @@
+@font-face {
+  font-family: Inter;
+  src: url("fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter Tight";
+  src: url("fonts/inter-tight-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root { color-scheme: dark; font-family: Inter, "Segoe UI", sans-serif; background: #0b0d10; color: #f4f4f5; font-synthesis: none; --accent: #a78bfa; --accent-light: #ddd6fe; --accent-gradient: linear-gradient(135deg, #22d3ee 0%, #7c3aed 58%, #c084fc 100%); --waveform-active-start: #22d3ee; --waveform-active-mid: #8b5cf6; --waveform-active-end: #c084fc; --waveform-idle: #9da2a9; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% 4%, #241b36 0, #121117 28%, #0b0d10 68%); }
 button, input { font: inherit; } button { border: 0; cursor: pointer; }
+h1, h2, h3, h4, .brand, .sidebar-brand, .catalog-pack-title {
+  font-family: "Inter Tight", Inter, "Segoe UI", sans-serif;
+}
 .shell { max-width: 1380px; min-height: 100vh; margin: 0 auto; padding: 0 48px; display: flex; flex-direction: column; }
 .topbar { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #ffffff12; }
 .topbar-brand { display: flex; align-items: center; gap: 12px; }
