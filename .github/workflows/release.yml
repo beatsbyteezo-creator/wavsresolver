@@ -48,29 +48,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ inputs.release_version }}
 
-      - name: Criar release antes do upload
-        run: |
-          $appVersion = node -p "require('./package.json').version"
-          $releaseNotes = $env:RELEASE_NOTES
-          if ([string]::IsNullOrWhiteSpace($releaseNotes)) { throw "Informe as notas desta versao antes de publicar." }
-          $releases = gh release list --limit 100 --json tagName,isDraft | ConvertFrom-Json
-          $draftExists = @($releases | Where-Object { $_.tagName -eq "v$appVersion" -and $_.isDraft }).Count -gt 0
-          if ($draftExists) {
-            gh release delete "v$appVersion" --yes
-            if ($LASTEXITCODE -ne 0) { throw "Nao foi possivel limpar o rascunho anterior." }
-          }
-          $displayVersion = $appVersion -replace '\.0$', ''
-          $notesPath = Join-Path $env:RUNNER_TEMP 'wavs-release-notes.md'
-          [System.IO.File]::WriteAllText($notesPath, $releaseNotes, [System.Text.UTF8Encoding]::new($false))
-          gh release create "v$appVersion" --draft --target $env:GITHUB_SHA --title "WavsResolver $displayVersion" --notes-file $notesPath
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
-
-      - name: Gerar instalador e publicar assets
-        run: npm run release:win
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Gerar instalador
+        run: npm run build:win
 
       - name: Verificar arquivos do app empacotado
         run: |
@@ -83,9 +62,18 @@ jobs:
           if ($updateConfig -notmatch 'provider:\s*github' -or $updateConfig -notmatch 'owner:\s*beatsbyteezo-creator' -or $updateConfig -notmatch 'repo:\s*wavsresolver') { throw "app-update.yml nao aponta para a release publica esperada." }
           Write-Output "Configuracao do atualizador verificada: $updateConfigPath"
 
-      - name: Publicar release para o atualizador
-        run: |
-          $appVersion = node -p "require('./package.json').version"
-          gh release edit "v$appVersion" --draft=false
+      - name: Anexar os arquivos da versão 1.2.17
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $appVersion = node -p "require('./package.json').version"
+          if ($appVersion -ne '1.2.17') { throw 'Esta execução repara exclusivamente a versão 1.2.17.' }
+          $names = @("WavsResolver-$appVersion-Windows-x64.exe", "WavsResolver-$appVersion-Windows-x64.exe.blockmap", 'latest.yml')
+          $files = $names | ForEach-Object { Join-Path 'release/build' $_ }
+          foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Arquivo ausente: $file" }
+          }
+          gh release upload "v$appVersion" @files --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao anexar os arquivos da release.' }
+          $assets = gh release view "v$appVersion" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0 -or @($names | Where-Object { $_ -notin $assets }).Count) { throw 'Arquivos da release incompletos.' }
