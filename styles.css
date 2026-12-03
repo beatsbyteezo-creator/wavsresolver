@@ -2789,24 +2789,6 @@ body.player-active .app-layout { height: calc(100dvh - var(--player-dock-reserve
   letter-spacing: .04em;
 }
 
-/* Restore the compact pack header: keep long copy inside its own small viewport. */
-body.pack-view-active .pack-description {
-  display: -webkit-box;
-  max-height: 92px !important;
-  height: auto !important;
-  overflow-x: hidden !important;
-  overflow-y: hidden !important;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-height: 1.5;
-  margin-bottom: 10px;
-  padding-right: 0;
-}
-@media (max-width: 760px) {
-  body.pack-view-active .pack-description { max-height: 56px !important; -webkit-line-clamp: 3; }
-}
 body.pack-view-active .pack-panel { min-height: 0; }
 .app-layout { min-height: 0; }
 .shell { min-height: 0; overscroll-behavior-y: contain; }
@@ -3446,3 +3428,88 @@ body[data-theme="light"] { --catalog-label: #594675; }
 }
 body[data-theme="dark"] .genre-pill:not(.is-active):not(:hover) { color: var(--catalog-label); }
 body[data-theme="light"] .featured-art { background: #19172b; }
+
+
+/* Pack details keep the list close to the header. */
+body.pack-view-active:not(.creator-profile-active) .topbar { display: none; }
+body[data-theme].pack-view-active .pack-panel { margin-top: 12px; }
+.pack-panel .pack-navigation { padding-top: 4px; }
+.pack-panel .pack-navigation > .back-home-button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+body.pack-view-active .pack-panel .pack-head {
+  grid-template-columns: clamp(110px, 19vw, 240px) minmax(0, 1fr);
+  gap: clamp(14px, 2.5vw, 32px);
+  padding-block: 8px 10px;
+}
+body.pack-view-active .pack-panel .pack-title { font-size: clamp(24px, 3vw, 48px); }
+body.pack-view-active .pack-panel .pack-description {
+  max-width: 68ch;
+  max-height: none;
+  margin: 0 0 4px;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.pack-description-toggle {
+  min-height: 24px;
+  margin-bottom: 5px;
+  padding: 0;
+  color: var(--catalog-label);
+  background: transparent;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pack-release-date { margin: 0 0 8px; color: var(--catalog-label); font-size: 12px; }
+body.pack-view-active .pack-panel .samples-head { margin-top: 4px; padding-block: 6px; }
+body.pack-view-active .pack-panel .sample-toolbar { padding-block: 4px 6px; }
+
+body.pack-view-active .sample-list .sample-cover { display: none; }
+body.pack-view-active .sample-list .sample {
+  grid-template-columns: 36px minmax(0, 1fr) minmax(0, 33%) auto;
+  gap: 10px;
+  min-height: 62px;
+}
+body.pack-view-active .sample-list .sample-waveform-wrap { display: block; grid-column: 2; grid-row: 1; }
+body.pack-view-active .sample-list .sample-content { grid-column: 3; grid-row: 1; }
+body.pack-view-active .sample-list .sample > :last-child { grid-column: 4; grid-row: 1; }
+@media (max-width: 760px) {
+  body.pack-view-active .pack-panel .pack-head { grid-template-columns: 76px minmax(0, 1fr); }
+  body.pack-view-active .sample-list .sample {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  body.pack-view-active .sample-list .sample-content { grid-column: 2; }
+  body.pack-view-active .sample-list .sample > :last-child { grid-column: 3; }
+  body.pack-view-active .sample-list .sample-waveform-wrap { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Use the shared lilac accent for primary pack actions and playback. */
+body[data-theme="dark"] .topbar > .topbar-destination .destination-button { color: var(--accent); }
+body[data-theme="light"] .topbar > .topbar-destination .destination-button {
+  color: color-mix(in srgb, var(--accent) 35%, #241536);
+}
+body[data-theme].pack-view-active .pack-actions .pack-download,
+body[data-theme].pack-view-active .sample-list .sample-play.is-playing {
+  color: #21182f;
+  border-color: transparent;
+  background: var(--accent);
+}
+body[data-theme].pack-view-active .pack-actions .pack-download:hover:not(:disabled),
+body[data-theme].pack-view-active .sample-list .sample-play.is-playing:hover {
+  background: color-mix(in srgb, var(--accent) 83%, white);
+}
+body[data-theme].pack-view-active .sample-list .sample:has(.sample-play.is-playing) {
+  background: color-mix(in srgb, var(--accent) 18%, #171924);
+}
+body[data-theme="light"].pack-view-active .sample-list .sample:has(.sample-play.is-playing) {
+  background: color-mix(in srgb, var(--accent) 19%, #f8f5fa);
+}
+body[data-theme] :is(.bottom-player-time, .bottom-player-volume) {
+  color: var(--catalog-label);
+  font-size: 12px;
+  font-weight: 650;
+}

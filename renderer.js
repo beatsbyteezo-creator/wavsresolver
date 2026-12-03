@@ -1716,7 +1716,7 @@ function pendingDetailMarkup({ cover, title, label }) {
     ? '<img class="pack-cover" src="' + escapeHtml(cover) + '" alt="">'
     : '<div class="pack-cover pack-loading-art" aria-hidden="true"></div>';
   const titleMarkup = title ? '<h2 class="pack-title">' + escapeHtml(title) + '</h2>' : '';
-  return '<div class="pack-navigation"><button class="back-home-button" type="button">Voltar</button></div>'
+  return '<div class="pack-navigation"><button class="back-home-button" type="button">← Voltar</button></div>'
     + '<div class="pack-head pack-loading" role="status" aria-label="' + escapeHtml(label) + '">' + coverMarkup
     + '<div class="pack-info">' + titleMarkup + '<div class="pack-loading-track" aria-hidden="true"></div></div></div>';
 }
@@ -2098,7 +2098,9 @@ function updateBottomPlayer() {
     bottomPlayerWaveform.setAttribute('aria-valuenow', progressValue);
   }
   bottomPlayerToggle.classList.toggle('is-playing', !bottomPlayerAudio.paused);
-  bottomPlayerToggle.setAttribute('aria-label', bottomPlayerAudio.paused ? 'Reproduzir prévia' : 'Pausar prévia');
+  const playbackLabel = bottomPlayerAudio.paused ? 'Reproduzir prévia' : 'Pausar prévia';
+  bottomPlayerToggle.setAttribute('aria-label', playbackLabel);
+  bottomPlayerToggle.title = playbackLabel;
   bottomPlayerRepeat.classList.toggle('is-active', bottomPlayerAudio.loop);
   bottomPlayerRepeat.setAttribute('aria-pressed', String(bottomPlayerAudio.loop));
   bottomPlayerPrevious.disabled = Boolean(activePackPreviewId) || findAdjacentPlayableSample(-1) < 0;
@@ -2326,14 +2328,23 @@ function renderPack(result) {
   currentSamplePage = 0;
   const cover = coverUrl(pack);
   const creator = pack.user || {};
-  const description = escapeHtml(plainDescription(pack.description));
+  const description = plainDescription(pack.description);
+  const descriptionExcerpt = description.match(/^.{1,180}(?=\s|$)/u)?.[0] || description.split(' ', 1)[0];
+  const descriptionCanExpand = descriptionExcerpt.length < description.length;
+  const releaseDate = formatPackDate(pack);
   const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
   const saved = favoritePacks.some((favorite) => String(favorite.id) === String(pack.id));
-  panel.innerHTML = `<div class="pack-navigation"><button id="back-home" class="back-home-button" type="button">← Voltar à home</button></div><div class="pack-head">${cover ? `<img class="pack-cover" src="${escapeHtml(cover)}" alt="Capa de ${escapeHtml(pack.title)}">` : '<div class="pack-cover"></div>'}<div class="pack-info"><button class="pack-creator" type="button" data-creator-id="${escapeHtml(creator.id ?? '')}" data-creator-username="${escapeHtml(creator.username ?? '')}" data-creator-display="${escapeHtml(creator.display || creator.username || 'Criador WAVS')}">${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</button><h2 class="pack-title">${escapeHtml(pack.title)}</h2><p class="pack-description" title="${description}">${description}</p><div class="chips">${genres.map((genre) => `<span class="chip">${escapeHtml(genre)}</span>`).join('')}<span class="chip">${escapeHtml(formatPackDate(pack))}</span>${pack.is_free ? '<span class="chip">Gratuito</span>' : ''}</div><div class="pack-actions"><span class="sample-count">${Number(result.sampleCount || result.samples.length)} samples</span><button class="back-home-button pack-favorite${saved ? ' is-saved' : ''}" type="button" aria-pressed="${saved}">${saved ? '♥ Pack salvo' : '♡ Salvar pack'}</button></div></div></div><div class="samples-head"><span>Samples do pack</span><span>Prévia · BPM · tom · estilo</span></div><div class="sample-toolbar"><label class="sample-search"><span aria-hidden="true">⌕</span><input id="sample-search" type="search" placeholder="Buscar por nome…" autocomplete="off" aria-label="Buscar samples por nome"></label><span id="sample-filter-status" class="sample-filter-status"></span></div><div class="sample-list"></div><nav id="samples-pagination" class="samples-pagination hidden" aria-label="Paginação das samples"><button id="samples-previous" type="button" aria-label="Página anterior">← Anterior</button><span id="samples-page-status"></span><button id="samples-next" type="button" aria-label="Próxima página">Próxima →</button></nav>`;
+  panel.innerHTML = `<div class="pack-navigation"><button id="back-home" class="back-home-button" type="button">← Voltar</button></div><div class="pack-head">${cover ? `<img class="pack-cover" src="${escapeHtml(cover)}" alt="Capa de ${escapeHtml(pack.title)}">` : '<div class="pack-cover"></div>'}<div class="pack-info"><button class="pack-creator" type="button" data-creator-id="${escapeHtml(creator.id ?? '')}" data-creator-username="${escapeHtml(creator.username ?? '')}" data-creator-display="${escapeHtml(creator.display || creator.username || 'Criador WAVS')}">${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</button><h2 class="pack-title">${escapeHtml(pack.title)}</h2><p id="pack-description" class="pack-description">${escapeHtml(descriptionCanExpand ? descriptionExcerpt + '…' : description)}</p>${descriptionCanExpand ? '<button class="pack-description-toggle" type="button" aria-expanded="false" aria-controls="pack-description">Ver mais</button>' : ''}<div class="chips">${genres.map((genre) => `<span class="chip">${escapeHtml(genre)}</span>`).join('')}${pack.is_free ? '<span class="chip">Gratuito</span>' : ''}</div>${releaseDate ? `<p class="pack-release-date">Lançado em ${escapeHtml(releaseDate)}</p>` : ''}<div class="pack-actions"><span class="sample-count">${Number(result.sampleCount || result.samples.length)} samples</span><button class="back-home-button pack-favorite${saved ? ' is-saved' : ''}" type="button" aria-pressed="${saved}">${saved ? '♥ Pack salvo' : '♡ Salvar pack'}</button></div></div></div><div class="samples-head"><span>Samples do pack</span></div><div class="sample-toolbar"><label class="sample-search"><span aria-hidden="true">⌕</span><input id="sample-search" type="search" placeholder="Buscar por nome…" autocomplete="off" aria-label="Buscar samples por nome"></label><span id="sample-filter-status" class="sample-filter-status"></span></div><div class="sample-list"></div><nav id="samples-pagination" class="samples-pagination hidden" aria-label="Paginação das samples"><button id="samples-previous" type="button" aria-label="Página anterior">← Anterior</button><span id="samples-page-status"></span><button id="samples-next" type="button" aria-label="Próxima página">Próxima →</button></nav>`;
   panel.classList.remove('hidden');
   const packBackButton = panel.querySelector('#back-home');
-  packBackButton.textContent = 'Voltar';
   packBackButton.addEventListener('click', returnToHome);
+  panel.querySelector('.pack-description-toggle')?.addEventListener('click', (event) => {
+    const button = event.currentTarget;
+    const expanded = button.getAttribute('aria-expanded') === 'true';
+    panel.querySelector('#pack-description').textContent = expanded ? descriptionExcerpt + '…' : description;
+    button.setAttribute('aria-expanded', String(!expanded));
+    button.textContent = expanded ? 'Ver mais' : 'Ver menos';
+  });
   const packActions = panel.querySelector('.pack-actions');
   const packDownloadButton = document.createElement('button');
   packDownloadButton.className = 'sample-download pack-download';
