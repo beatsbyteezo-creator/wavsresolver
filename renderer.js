@@ -171,7 +171,7 @@ function applyTheme(theme) {
     const progress = canvas._waveformProgressPixel >= 0 ? canvas._waveformProgressPixel / canvas.width : -1;
     drawWaveform(canvas, canvas.waveformPeaks, progress);
   }
-  themeToggleButton.innerHTML = '<span aria-hidden="true">' + (isLight ? '&#9788;' : '&#9790;') + '</span>Tema ' + (isLight ? 'escuro' : 'claro');
+  themeToggleButton.innerHTML = '<span aria-hidden="true">' + (isLight ? '&#9790;' : '&#9788;') + '</span>Tema ' + (isLight ? 'escuro' : 'claro');
   themeToggleButton.setAttribute('aria-label', 'Mudar para tema ' + (isLight ? 'escuro' : 'claro'));
   themeToggleButton.setAttribute('aria-pressed', String(isLight));
 }
@@ -589,7 +589,7 @@ function creatorAvatarUrl(creator) {
   return raw.startsWith('images/') ? `https://cdn.wavs.com/${raw}` : '';
 }
 
-function packCardMarkup(pack) {
+function packCardMarkup(pack, { recent = false } = {}) {
   const cover = catalogCoverUrl(pack);
   const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
   const creator = pack.user?.display || pack.user?.username || 'Criador WAVS';
@@ -607,7 +607,8 @@ function packCardMarkup(pack) {
     : '<span class="catalog-creator-avatar catalog-creator-avatar-fallback" aria-hidden="true">W</span>';
   const saved = favoritePacks.some((favorite) => String(favorite.id) === String(pack.id));
   const sampleCount = pack.audio_count == null ? 'Pack WAVS' : `${Number(pack.audio_count || 0)} samples`;
-  return `<article class="catalog-card" data-pack-id="${escapeHtml(pack.id)}"><div class="catalog-media-shell"><button class="catalog-open catalog-cover-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-media">${coverMarkup}<span class="catalog-card-overlay">${pack.is_free ? '<span class="catalog-badge">GRÁTIS</span>' : ''}<span class="catalog-arrow" aria-hidden="true">↗</span></span></span></button><button class="catalog-preview-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Ouvir prévia de ${escapeHtml(pack.title)}" aria-pressed="false" title="Ouvir prévia"><svg class="preview-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="preview-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button><button class="favorite-pack-button${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}" title="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}">${saved ? '♥' : '♡'}</button></div><button class="catalog-open catalog-card-body" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-pack-title">${escapeHtml(pack.title)}</span><span class="catalog-meta">${genres.slice(0, 2).map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}</span>${age ? `<span class="catalog-age${isNew ? ' is-new' : ''}">◷ ${escapeHtml(age)}</span>` : ''}</button><div class="catalog-card-footer"><div class="catalog-card-author"><button class="catalog-creator-link${isNew ? ' is-new' : ''}" type="button" data-creator-id="${escapeHtml(creatorId)}" data-creator-username="${escapeHtml(creatorUsername)}" data-creator-display="${escapeHtml(creator)}" aria-label="Abrir perfil de ${escapeHtml(creator)}">${creatorAvatarMarkup}<span>${escapeHtml(creator)}</span></button>${isNew ? '<span class="new-pack-badge">NEW</span>' : ''}</div><span>${sampleCount}</span></div></article>`;
+  const ageMarkup = age ? `<span class="catalog-age${isNew && !recent ? ' is-new' : ''}">◷ ${escapeHtml(age)}</span>` : '';
+  return `<article class="catalog-card" data-pack-id="${escapeHtml(pack.id)}"><div class="catalog-media-shell"><button class="catalog-open catalog-cover-button" type="button" title="Abrir detalhes do pack" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir detalhes do pack ${escapeHtml(pack.title)}"><span class="catalog-media">${coverMarkup}<span class="catalog-card-overlay">${pack.is_free ? '<span class="catalog-badge">GRÁTIS</span>' : ''}<span class="catalog-arrow" aria-hidden="true">↗</span></span></span></button><button class="catalog-preview-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Ouvir prévia de ${escapeHtml(pack.title)}" aria-pressed="false" title="Ouvir prévia"><svg class="preview-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="preview-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></button><button class="favorite-pack-button${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}" title="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}">${saved ? '♥' : '♡'}</button></div><button class="catalog-open catalog-card-body" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-pack-title">${escapeHtml(pack.title)}</span><span class="catalog-meta">${genres.slice(0, 2).map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}</span>${recent ? '' : ageMarkup}</button><div class="catalog-card-footer"><div class="catalog-card-author"><button class="catalog-creator-link${isNew && !recent ? ' is-new' : ''}" type="button" data-creator-id="${escapeHtml(creatorId)}" data-creator-username="${escapeHtml(creatorUsername)}" data-creator-display="${escapeHtml(creator)}" aria-label="Abrir perfil de ${escapeHtml(creator)}" title="${escapeHtml(creator)}">${creatorAvatarMarkup}<span>${escapeHtml(creator)}</span></button>${isNew && !recent ? '<span class="new-pack-badge">NEW</span>' : ''}</div>${recent ? `<div class="recent-card-meta">${ageMarkup}<span>${sampleCount}</span></div>` : `<span>${sampleCount}</span>`}</div></article>`;
 }
 
 function stopPackHoverPreview(card = null) {
@@ -936,7 +937,7 @@ function observeHomePackCard(card) {
   homeRevealObserver.observe(card);
 }
 
-function renderPackCards(container, packs, { reveal = false, skeleton = false } = {}) {
+function renderPackCards(container, packs, { reveal = false, skeleton = false, recent = false } = {}) {
   const previous = new Map([...container.children].filter((card) => card.dataset.packId).map((card) => [card.dataset.packId, card]));
   const rendered = new Set();
   let index = 0;
@@ -944,7 +945,7 @@ function renderPackCards(container, packs, { reveal = false, skeleton = false } 
     const id = String(pack.id);
     if (rendered.has(id)) continue;
     rendered.add(id);
-    const markup = packCardMarkup(pack);
+    const markup = packCardMarkup(pack, { recent });
     const oldCard = previous.get(id);
     let card = oldCard;
     if (card?.packMarkup !== markup) {
@@ -991,7 +992,7 @@ function renderHomeHighlights() {
   const featuredMarkup = `
     <article class="featured-pack">
       <div class="featured-art">
-        ${cover ? `<img class="featured-cover" src="${escapeHtml(cover)}" alt="" loading="eager">` : '<div class="featured-art-fallback">W</div>'}
+        ${cover ? `<img class="featured-backdrop" src="${escapeHtml(cover)}" alt="" loading="eager"><img class="featured-cover" src="${escapeHtml(cover)}" alt="" loading="eager">` : '<div class="featured-art-fallback">W</div>'}
         <div class="featured-art-shade"></div>
         <div class="featured-copy">
           <span class="featured-kicker">EM DESTAQUE · WAVS</span>
@@ -1004,7 +1005,7 @@ function renderHomeHighlights() {
         </div>
       </div>
     </article>`;
-  renderPackCards(recentList, sortRecentPacks(catalogPacks), { reveal: true });
+  renderPackCards(recentList, sortRecentPacks(catalogPacks), { reveal: true, recent: true });
   const genres = getCatalogGenres(catalogPacks).slice(0, 8);
   recentGenres.innerHTML = `<button class="genre-pill${!catalogGenreSelect.value || genreFilterId === 'all' ? ' is-active' : ''}" type="button" data-genre="">Todos</button>${genres.map((genre) => `<button class="genre-pill${catalogGenreSelect.value === genre ? ' is-active' : ''}" type="button" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`).join('')}`;
   if (featuredPackSection.packMarkup !== featuredMarkup) {
@@ -1208,7 +1209,7 @@ function renderCreatorProfile() {
   const profilePagination = creatorProfileLastPage > 1
     ? `<nav class="creator-profile-pagination" aria-label="Paginação dos packs do criador"><span>${creatorProfilePageLoading ? 'Carregando página…' : `Mostrando ${startPack}–${endPack} de ${creatorProfile.totalPacks} packs`}</span><div><button class="creator-page-previous" type="button" ${creatorProfilePage <= 1 || creatorProfilePageLoading ? 'disabled' : ''}>← Anterior</button><span>Página ${creatorProfilePage} de ${creatorProfileLastPage}</span><button class="creator-page-next" type="button" ${creatorProfilePage >= creatorProfileLastPage || creatorProfilePageLoading ? 'disabled' : ''}>Próxima →</button></div></nav>`
     : `<p class="creator-packs-count">${creatorProfile.totalPacks} packs encontrados</p>`;
-  const profileMarkup = `<div class="creator-profile-heading"><button class="back-home-button creator-back" type="button">← ${currentPack ? 'Voltar ao pack' : 'Voltar aos packs'}</button><div class="creator-profile-main">${photo ? `<img class="creator-profile-photo" src="${escapeHtml(photo)}" alt="Foto de ${escapeHtml(creator.display || creator.username || 'criador')}" loading="lazy">` : '<div class="creator-profile-photo creator-avatar-fallback">W</div>'}<div class="creator-profile-identity"><p class="catalog-eyebrow">PERFIL DO CRIADOR</p><h2>${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</h2><p class="creator-username">@${escapeHtml(creator.username || '')}</p></div></div><p class="creator-bio">${escapeHtml(creator.bio || 'Este criador ainda não adicionou uma biografia.')}</p>${credits.length ? `<p class="creator-credits"><strong>Créditos de produção</strong><span>${credits.map(escapeHtml).join(' · ')}</span></p>` : ''}<div class="creator-profile-meta"><span>${creatorProfile.totalPacks} packs</span><span>${Number(creator.audio_count || 0)} samples</span>${creator.is_top_seller ? '<span>Criador em destaque</span>' : ''}</div>${socialLinks.length ? `<nav class="creator-social" aria-label="Links do criador">${socialLinks.map(([name, url]) => `<a href="${escapeHtml(safeExternalUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(String(name).replace(/_/g, ' '))} ↗</a>`).join('')}</nav>` : ''}</div><h3 class="creator-packs-heading">Packs de ${escapeHtml(creator.display || creator.username || 'este criador')}</h3><div class="catalog-list creator-packs">${creatorProfile.packs.map(packCardMarkup).join('')}</div>${creatorProfile.packs.length ? profilePagination : '<p class="catalog-empty">Este criador ainda não tem packs publicados.</p>'}`;
+  const profileMarkup = `<div class="creator-profile-heading"><button class="back-home-button creator-back" type="button">← ${currentPack ? 'Voltar ao pack' : 'Voltar aos packs'}</button><div class="creator-profile-main">${photo ? `<img class="creator-profile-photo" src="${escapeHtml(photo)}" alt="Foto de ${escapeHtml(creator.display || creator.username || 'criador')}" loading="lazy">` : '<div class="creator-profile-photo creator-avatar-fallback">W</div>'}<div class="creator-profile-identity"><p class="catalog-eyebrow">PERFIL DO CRIADOR</p><h2>${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</h2><p class="creator-username">@${escapeHtml(creator.username || '')}</p></div></div><p class="creator-bio">${escapeHtml(creator.bio || 'Este criador ainda não adicionou uma biografia.')}</p>${credits.length ? `<p class="creator-credits"><strong>Créditos de produção</strong><span>${credits.map(escapeHtml).join(' · ')}</span></p>` : ''}<div class="creator-profile-meta"><span>${creatorProfile.totalPacks} packs</span><span>${Number(creator.audio_count || 0)} samples</span>${creator.is_top_seller ? '<span>Criador em destaque</span>' : ''}</div>${socialLinks.length ? `<nav class="creator-social" aria-label="Links do criador">${socialLinks.map(([name, url]) => `<a href="${escapeHtml(safeExternalUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(String(name).replace(/_/g, ' '))} ↗</a>`).join('')}</nav>` : ''}</div><h3 class="creator-packs-heading">Packs de ${escapeHtml(creator.display || creator.username || 'este criador')}</h3><div class="catalog-list creator-packs">${creatorProfile.packs.map((pack) => packCardMarkup(pack)).join('')}</div>${creatorProfile.packs.length ? profilePagination : '<p class="catalog-empty">Este criador ainda não tem packs publicados.</p>'}`;
   creatorProfilePanel.innerHTML = profileMarkup;
   creatorProfilePanel.querySelector('.creator-back').textContent = 'Voltar';
   creatorProfilePanel.querySelector('.creator-back').addEventListener('click', navigateBack);
