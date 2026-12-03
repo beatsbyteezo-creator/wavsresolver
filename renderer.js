@@ -83,7 +83,7 @@ let catalogView = 'explore';
 let sidebarSection = 'home';
 let appUpdateState = 'checking';
 let catalogStarted = false;
-let featuredPackIndex = 0;
+const homeShelfSize = 10;
 const activeDownloadJobs = new Map();
 const downloadPresentations = new Map();
 const cancellingDownloadIds = new Set();
@@ -976,43 +976,29 @@ function renderPackCards(container, packs, { reveal = false, skeleton = false, r
 }
 
 const catalogSkeletonMarkup = Array.from({ length: 6 }, () => '<article class="catalog-skeleton" aria-hidden="true"><div class="catalog-skeleton-cover"></div><div class="catalog-skeleton-lines"><span></span><span></span><span></span></div></article>').join('');
-function renderHomeHighlights() {
-  const showHighlights = catalogView === 'explore' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
-  const hasPacks = showHighlights && catalogPacks.length > 0;
-  const awaitingPacks = showHighlights && catalogRefreshInFlight && !hasPacks;
-  featuredPackSection.classList.toggle('hidden', !hasPacks && !awaitingPacks);
-  featuredPackSection.classList.toggle('featured-loading', awaitingPacks);
-  recentShelf.classList.toggle('hidden', !hasPacks && !awaitingPacks);
-  if (awaitingPacks) { renderPackCards(recentList, [], { skeleton: true }); return; }
-  if (!hasPacks) return;
+const featuredList = document.querySelector('#featured-list');
+const downloadsNavigationButton = document.querySelector('#nav-downloads');
+const downloadsView = document.querySelector('#downloads-view');
 
-  const featured = catalogPacks[featuredPackIndex % catalogPacks.length];
-  const cover = catalogCoverUrl(featured);
-  const saved = favoritePacks.some((favorite) => String(favorite.id) === String(featured.id));
-  const featuredMarkup = `
-    <article class="featured-pack">
-      <div class="featured-art">
-        ${cover ? `<img class="featured-backdrop" src="${escapeHtml(cover)}" alt="" loading="eager"><img class="featured-cover" src="${escapeHtml(cover)}" alt="" loading="eager">` : '<div class="featured-art-fallback">W</div>'}
-        <div class="featured-art-shade"></div>
-        <div class="featured-copy">
-          <span class="featured-kicker">EM DESTAQUE · WAVS</span>
-          <h2>${escapeHtml(featured.title)}</h2>
-          <p>${escapeHtml(featured.user?.display || featured.user?.username || 'Criador WAVS')} · ${Number(featured.audio_count || 0)} samples</p>
-          <div class="featured-actions">
-            <button class="featured-open" type="button" data-pack-id="${escapeHtml(featured.id)}">Ver pack <span aria-hidden="true">→</span></button>
-            <button class="favorite-pack-button featured-favorite${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(featured.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}">${saved ? '♥' : '♡'}</button>
-          </div>
-        </div>
-      </div>
-    </article>`;
-  renderPackCards(recentList, sortRecentPacks(catalogPacks), { reveal: true, recent: true });
+function renderHomeHighlights() {
+  const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
+  const showHome = showGenres && (!genreFilterId || genreFilterId === 'all');
+  document.body.classList.toggle('home-landing', showHome);
+  recentGenres.classList.toggle('hidden', !showGenres);
+  featuredPackSection.classList.toggle('hidden', !showHome || catalogPacks.length <= homeShelfSize);
+  recentShelf.classList.toggle('hidden', !showHome || (!catalogPacks.length && !catalogRefreshInFlight));
+  if (!showGenres) return;
+  if (showHome) {
+    const recent = sortRecentPacks(catalogPacks);
+    renderPackCards(featuredList, recent.slice(homeShelfSize, homeShelfSize * 2), { reveal: true, recent: true });
+    renderPackCards(recentList, recent.slice(0, homeShelfSize), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
+  }
+  if (showHome) {
+    catalogTitle.textContent = 'Início';
+    catalogDescription.textContent = 'Encontre seu próximo som no catálogo WAVS.';
+  }
   const genres = getCatalogGenres(catalogPacks).slice(0, 8);
   recentGenres.innerHTML = `<button class="genre-pill${!catalogGenreSelect.value || genreFilterId === 'all' ? ' is-active' : ''}" type="button" data-genre="">Todos</button>${genres.map((genre) => `<button class="genre-pill${catalogGenreSelect.value === genre ? ' is-active' : ''}" type="button" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`).join('')}`;
-  if (featuredPackSection.packMarkup !== featuredMarkup) {
-    featuredPackSection.innerHTML = featuredMarkup;
-    featuredPackSection.packMarkup = featuredMarkup;
-    bindFeaturedPack();
-  }
   recentGenres.querySelectorAll('.genre-pill').forEach((button) => {
     button.onclick = () => {
       if (!button.dataset.genre) {
@@ -1024,14 +1010,6 @@ function renderHomeHighlights() {
       catalogGenreSelect.dispatchEvent(new Event('change'));
     };
   });
-}
-
-function bindFeaturedPack() {
-  featuredPackSection.querySelector('.featured-open').addEventListener('click', (event) => {
-    openPackById(event.currentTarget.dataset.packId, true);
-  });
-  featuredPackSection.querySelector('.favorite-pack-button').addEventListener('click', (event) => toggleFavoritePack(event.currentTarget.dataset.packId));
-
 }
 
 function renderSearchSamples(visiblePacks) {
@@ -1600,7 +1578,13 @@ function resetCatalogFilters() {
 function updateCatalogNavigation() {
   const favoritesView = catalogView === 'favorites';
   const homeView = !favoritesView && sidebarSection === 'home';
-  const exploreView = !favoritesView && !homeView;
+  const downloadsActive = sidebarSection === 'downloads';
+  const exploreView = !favoritesView && !homeView && !downloadsActive;
+  document.body.classList.toggle('downloads-active', downloadsActive);
+  downloadsView.classList.toggle('hidden', !downloadsActive);
+  downloadsNavigationButton.classList.toggle('is-active', downloadsActive);
+  if (downloadsActive) downloadsNavigationButton.setAttribute('aria-current', 'page');
+  else downloadsNavigationButton.removeAttribute('aria-current');
   homeNavigationButton.classList.toggle('is-active', homeView);
   exploreNavigationButton.classList.toggle('is-active', exploreView);
   favoritesNavigationButton.classList.toggle('is-active', favoritesView);
@@ -1612,7 +1596,7 @@ function updateCatalogNavigation() {
 
 function setCatalogView(view) {
   catalogView = view === 'favorites' ? 'favorites' : 'explore';
-  sidebarSection = catalogView === 'favorites' ? 'favorites' : 'explore';
+  sidebarSection = view;
   if (history.state?.wavsResolverPackView || history.state?.wavsResolverCreatorView) history.replaceState(null, '', '#top');
   clearPackView();
   resetCatalogFilters();
@@ -2631,14 +2615,18 @@ catalogSearchInput.addEventListener('input', () => {
     loadDiscoveryPacks('all', 'Todos os packs');
   }
 });
+function submitCatalogSearch() {
+  creatorSuggestionsDismissed = true;
+  renderCreatorSearchSuggestions();
+  clearTimeout(globalSearchDebounce);
+  const query = catalogSearchInput.value.trim();
+  if (query.length >= 2 && catalogView !== 'favorites') searchWavsPacks(query);
+}
+document.querySelector('#catalog-search-submit').addEventListener('click', submitCatalogSearch);
 catalogSearchInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
     event.preventDefault();
-    creatorSuggestionsDismissed = true;
-    renderCreatorSearchSuggestions();
-    clearTimeout(globalSearchDebounce);
-    const query = catalogSearchInput.value.trim();
-    if (query.length >= 2 && catalogView !== 'favorites') searchWavsPacks(query);
+    submitCatalogSearch();
   } else if (event.key === 'Escape') {
     creatorSuggestionsDismissed = true;
     renderCreatorSearchSuggestions();
@@ -2701,18 +2689,14 @@ clearCatalogFiltersButton.addEventListener('click', () => {
 exploreNavigationButton.addEventListener('click', () => setCatalogView('explore'));
 favoritesNavigationButton.addEventListener('click', () => setCatalogView('favorites'));
 homeNavigationButton.addEventListener('click', navigateHome);
-recentPreviousButton.addEventListener('click', () => recentList.scrollBy({ left: -recentList.clientWidth * 0.82, behavior: 'smooth' }));
-function recentPacksAtEnd() {
-  return recentList.scrollWidth - recentList.clientWidth - recentList.scrollLeft <= 12;
+downloadsNavigationButton.addEventListener('click', () => setCatalogView('downloads'));
+for (const [selector, direction] of [['.featured-previous', -1], ['.featured-next', 1]]) {
+  featuredPackSection.querySelector(selector).addEventListener('click', () => {
+    featuredList.scrollBy({ left: direction * featuredList.clientWidth * 0.82, behavior: 'smooth' });
+  });
 }
-
-recentNextButton.addEventListener('click', async () => {
-  if (recentPacksAtEnd() && !await loadCatalogPage(catalogPage + 1)) return;
-  recentList.scrollBy({ left: recentList.clientWidth * 0.82, behavior: 'smooth' });
-});
-recentList.addEventListener('scrollend', () => {
-  if (recentPacksAtEnd()) void loadCatalogPage(catalogPage + 1);
-}, { passive: true });
+recentPreviousButton.addEventListener('click', () => recentList.scrollBy({ left: -recentList.clientWidth * 0.82, behavior: 'smooth' }));
+recentNextButton.addEventListener('click', () => recentList.scrollBy({ left: recentList.clientWidth * 0.82, behavior: 'smooth' }));
 let outsideWheelDelta = 0;
 let outsideWheelFrame = 0;
 function forwardOutsideWheel(event, preventDefault = true) {

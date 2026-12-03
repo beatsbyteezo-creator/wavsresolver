@@ -3513,3 +3513,96 @@ body[data-theme] :is(.bottom-player-time, .bottom-player-volume) {
   font-size: 12px;
   font-weight: 650;
 }
+
+
+/* WavsResolver home and its dedicated download settings. */
+body[data-theme] .topbar,
+body.downloads-active #top,
+.home-landing .catalog-toolbar,
+.home-landing:has(.recent-shelf:not(.hidden)) .catalog-results,
+.home-landing .catalog-eyebrow { display: none; }
+
+body[data-theme="dark"]:is(.home-landing, .downloads-active) {
+  background: radial-gradient(ellipse at 69% 0%, #292038 0%, #171722 48%, #101318 84%);
+}
+
+.home-landing #top, .downloads-view { margin-top: clamp(28px, 5vh, 56px); }
+.home-landing .catalog-heading { align-items: center; margin-bottom: 18px; }
+.home-landing .catalog-heading h1, .downloads-view h1 {
+  margin: 0;
+  font-size: clamp(36px, 3vw, 54px);
+  line-height: 1.04;
+}
+.home-landing .catalog-description { margin-top: 9px; font-size: 14px; }
+.home-landing .catalog-search { border-radius: 12px; }
+.home-landing .catalog-search input { height: 54px; }
+.home-landing .catalog-search-controls { margin-bottom: 10px; }
+#recent-genres { margin: 0 0 22px; }
+.home-shelf { margin: 0 0 30px; }
+.home-landing .shelf-heading { margin-bottom: 14px; }
+.home-landing .shelf-heading h2 { font-size: clamp(22px, 1.65vw, 30px); }
+.home-landing .recent-list {
+  grid-auto-columns: clamp(154px, 9.6vw, 190px);
+  gap: 18px;
+}
+.home-landing .recent-list .catalog-card { background: transparent; }
+.home-landing .recent-list .catalog-card-body { min-height: 52px; padding: 8px 5px 2px; }
+.home-landing .recent-list .catalog-pack-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.home-landing .recent-list .catalog-card-footer { padding: 3px 5px 8px; }
+.home-landing #featured-list .recent-card-meta { display: none; }
+.home-landing .recent-list .catalog-preview-button {
+  top: auto;
+  right: auto;
+  bottom: 8px;
+  left: 8px;
+  width: 34px;
+  height: 34px;
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+.home-landing .recent-list .catalog-preview-button svg { width: 17px; height: 17px; }
+
+.downloads-view { width: 100%; }
+.download-destination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(100%, 720px);
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid #a78bfa45;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.download-destination .destination-label { display: block; margin-bottom: 6px; color: var(--catalog-label); font-size: 13px; letter-spacing: 0; }
+.download-destination .destination-path { max-width: none; white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+.download-destination .destination-button { padding: 9px 14px; font-size: 13px; }
+@media (min-width: 1151px) {
+  .app-layout { grid-template-columns: 208px minmax(0, 1fr); }
+  .app-sidebar { width: 208px; }
+  .app-sidebar .sidebar-link { min-height: 44px; font: 600 15px Inter, "Segoe UI", sans-serif; }
+}
+@media (max-width: 760px) {
+  .home-landing #top, .downloads-view { margin-top: 22px; }
+  .home-landing .recent-list { grid-auto-columns: clamp(136px, 42vw, 175px); gap: 12px; }
+  .app-sidebar .sidebar-navigation { flex-wrap: wrap; }
+}
+
+.catalog-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 9px; }
+.catalog-search-submit {
+  padding: 0 clamp(12px, 1.7vw, 29px);
+  border-radius: 10px;
+  color: #1b1524;
+  background: var(--accent);
+  font-size: 13px;
+  font-weight: 750;
+}
+.catalog-search-submit:hover { background: var(--accent-light); }
