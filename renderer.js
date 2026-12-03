@@ -40,7 +40,6 @@ const catalogSortSelect = document.querySelector('#catalog-sort');
 const catalogEmpty = document.querySelector('#catalog-empty');
 const activeFilterList = document.querySelector('#active-filter-list');
 const clearCatalogFiltersButton = document.querySelector('#clear-catalog-filters');
-const featuredPackSection = document.querySelector('#featured-pack');
 const recentShelf = document.querySelector('#recent-shelf');
 const recentList = document.querySelector('#recent-list');
 const recentGenres = document.querySelector('#recent-genres');
@@ -976,21 +975,19 @@ function renderPackCards(container, packs, { reveal = false, skeleton = false, r
 }
 
 const catalogSkeletonMarkup = Array.from({ length: 6 }, () => '<article class="catalog-skeleton" aria-hidden="true"><div class="catalog-skeleton-cover"></div><div class="catalog-skeleton-lines"><span></span><span></span><span></span></div></article>').join('');
-const featuredList = document.querySelector('#featured-list');
 const downloadsNavigationButton = document.querySelector('#nav-downloads');
 const downloadsView = document.querySelector('#downloads-view');
+const catalogPagination = document.querySelector('#catalog-pagination');
 
 function renderHomeHighlights() {
   const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
   const showHome = showGenres && (!genreFilterId || genreFilterId === 'all');
   document.body.classList.toggle('home-landing', showHome);
   recentGenres.classList.toggle('hidden', !showGenres);
-  featuredPackSection.classList.toggle('hidden', !showHome || catalogPacks.length <= homeShelfSize);
   recentShelf.classList.toggle('hidden', !showHome || (!catalogPacks.length && !catalogRefreshInFlight));
   if (!showGenres) return;
   if (showHome) {
     const recent = sortRecentPacks(catalogPacks);
-    renderPackCards(featuredList, recent.slice(homeShelfSize, homeShelfSize * 2), { reveal: true, recent: true });
     renderPackCards(recentList, recent.slice(0, homeShelfSize), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
   }
   if (showHome) {
@@ -1030,6 +1027,31 @@ sampleSearchList.addEventListener('click', (event) => {
   openPackById(button.dataset.samplePack, true, true, sample);
 });
 
+function renderCatalogPagination(showPages) {
+  catalogPagination.classList.toggle('hidden', !showPages || genreFilterLastPage < 2);
+  if (!showPages || genreFilterLastPage < 2) return;
+  const currentPage = genreFilterPage;
+  const lastPage = genreFilterLastPage;
+  const start = Math.max(1, Math.min(currentPage - 2, lastPage - 4));
+  const buttons = document.createDocumentFragment();
+  const addButton = (page, label, direction = false) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.catalogPage = page;
+    button.textContent = label;
+    button.disabled = genreFilterLoading || page < 1 || page > lastPage;
+    if (!direction) {
+      button.setAttribute('aria-label', 'Página ' + page);
+      if (page === currentPage) button.setAttribute('aria-current', 'page');
+    }
+    buttons.append(button);
+  };
+  addButton(currentPage - 1, 'Anterior', true);
+  for (let page = start; page < start + Math.min(5, lastPage); page++) addButton(page, String(page));
+  addButton(currentPage + 1, 'Próximo', true);
+  catalogPagination.replaceChildren(buttons);
+}
+
 function renderCatalog() {
   catalogRenderPending = false;
   syncCustomSelect(catalogPeriodSelect);
@@ -1065,9 +1087,10 @@ function renderCatalog() {
   const canLoadGenrePage = discoveryView && genreFilterPage < genreFilterLastPage;
   const canRevealCatalogPacks = !isFavoritesView && !globalSearchMode && !discoveryView && visiblePackCount < filteredCatalogPacks.length;
   const canLoadCatalogPage = !isFavoritesView && !globalSearchMode && !discoveryView && catalogPage < catalogLastPage;
-  catalogMoreButton.classList.toggle('hidden', globalSearchMode
+  catalogMoreButton.classList.toggle('hidden', (!globalSearchMode && !isFavoritesView && !genreView) || (globalSearchMode
     ? !canLoadSearchPage
-    : discoveryView ? !canLoadGenrePage : !(canRevealCatalogPacks || canLoadCatalogPage));
+    : discoveryView ? !canLoadGenrePage : !(canRevealCatalogPacks || canLoadCatalogPage)));
+  renderCatalogPagination(allPacksView && !globalSearchMode);
   catalogMoreButton.disabled = globalSearchLoading || genreFilterLoading || catalogPageLoading;
   if (globalSearchLoading || genreFilterLoading || catalogPageLoading) {
     catalogMoreButton.innerHTML = loadingIndicatorMarkup('Carregando…', 'loading-indicator-compact');
@@ -1126,7 +1149,7 @@ function renderCatalog() {
     catalogStatus.textContent = `${filteredCatalogPacks.length} de ${genreFilterTotal} packs de ${genreFilterName}`;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (allPacksView) {
-    catalogStatus.textContent = `${filteredCatalogPacks.length} de ${genreFilterTotal} packs · mais recentes primeiro`;
+    catalogStatus.textContent = `${filteredCatalogPacks.length} de ${genreFilterTotal} packs · página ${genreFilterPage} de ${genreFilterLastPage}`;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (isFavoritesView) {
     catalogStatus.textContent = `${filteredCatalogPacks.length} de ${favoritePacks.length} packs salvos`;
@@ -1471,8 +1494,8 @@ async function loadCatalogPage(page) {
   }
 }
 
-async function loadDiscoveryPacks(filterId, filterName, page = 1, append = false) {
-  if (!append) {
+async function loadDiscoveryPacks(filterId, filterName, page = 1, append = false, replacePage = false) {
+  if (!append && !replacePage) {
     catalogRequestVersion += 1;
     catalogPageLoading = false;
     catalogPageError = false;
@@ -1491,6 +1514,7 @@ async function loadDiscoveryPacks(filterId, filterName, page = 1, append = false
     const result = await window.wavsResolver.loadGenrePacks(filterId, page);
     if (requestVersion !== catalogRequestVersion || genreFilterId !== filterId) return;
     if (!result.ok) throw new Error(result.message || `Não consegui carregar os packs de ${filterName}.`);
+    if (replacePage && (Number(result.page) !== page || !result.packs.length)) throw new Error('Esta página do catálogo não está disponível.');
     if (append) {
       const existingIds = new Set(discoveryPacks.map((pack) => String(pack.id)));
       const newPacks = result.packs.filter((pack) => pack?.id !== undefined && !existingIds.has(String(pack.id)));
@@ -1503,12 +1527,13 @@ async function loadDiscoveryPacks(filterId, filterName, page = 1, append = false
     genreFilterLastPage = Number(result.lastPage) || genreFilterPage;
     genreFilterTotal = Number(result.total) || discoveryPacks.length;
     updateCatalogGenreOptions();
+    return true;
   } catch (error) {
     if (requestVersion !== catalogRequestVersion || genreFilterId !== filterId) return;
     genreFilterError = error.message || (filterId === 'all'
       ? 'Não consegui carregar o catálogo completo.'
       : `Não consegui carregar os packs de ${filterName}.`);
-    if (!append) discoveryPacks = [];
+    if (!append && !replacePage) discoveryPacks = [];
   } finally {
     if (requestVersion === catalogRequestVersion && genreFilterId === filterId) {
       genreFilterLoading = false;
@@ -2690,11 +2715,6 @@ exploreNavigationButton.addEventListener('click', () => setCatalogView('explore'
 favoritesNavigationButton.addEventListener('click', () => setCatalogView('favorites'));
 homeNavigationButton.addEventListener('click', navigateHome);
 downloadsNavigationButton.addEventListener('click', () => setCatalogView('downloads'));
-for (const [selector, direction] of [['.featured-previous', -1], ['.featured-next', 1]]) {
-  featuredPackSection.querySelector(selector).addEventListener('click', () => {
-    featuredList.scrollBy({ left: direction * featuredList.clientWidth * 0.82, behavior: 'smooth' });
-  });
-}
 recentPreviousButton.addEventListener('click', () => recentList.scrollBy({ left: -recentList.clientWidth * 0.82, behavior: 'smooth' }));
 recentNextButton.addEventListener('click', () => recentList.scrollBy({ left: recentList.clientWidth * 0.82, behavior: 'smooth' }));
 let outsideWheelDelta = 0;
@@ -2727,6 +2747,17 @@ document.body.addEventListener('wheel', (event) => {
 appShell.addEventListener('scrollend', () => {
   if (catalogRenderPending && appShell.scrollTop <= 2 && canShowCatalogRefreshStatus()) renderCatalog();
 }, { passive: true });
+catalogPagination.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-catalog-page]');
+  if (!button || genreFilterLoading || genreFilterId !== 'all' || globalSearchMode) return;
+  const page = Number(button.dataset.catalogPage);
+  if (page < 1 || page > genreFilterLastPage || page === genreFilterPage) return;
+  if (!await loadDiscoveryPacks('all', 'Todos os packs', page, false, true)) return;
+  const results = catalogList.closest('.catalog-results');
+  appShell.scrollTop += results.getBoundingClientRect().top - appShell.getBoundingClientRect().top - 16;
+  catalogPagination.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+});
+
 catalogMoreButton.addEventListener('click', () => {
   if (globalSearchMode && globalSearchPage < globalSearchLastPage) {
     searchWavsPacks(catalogSearchInput.value.trim(), globalSearchPage + 1, true);
@@ -2980,7 +3011,7 @@ function renderAppUpdateStatus(data) {
   }
 
   const percent = installing || installFailed ? 100 : Math.max(0, Math.min(100, Number(data.percent) || 0));
-  appUpdateSignal.style.setProperty('--update-fill', percent + '%');
+  appUpdateSignal.style.setProperty('--update-scale', String(percent / 100));
   if (data.state === 'download-started') appUpdateProgress.removeAttribute('value');
   else appUpdateProgress.value = percent;
   appUpdateProgress.classList.toggle('hidden', !busy && !downloadFailed && !installFailed);
