@@ -303,8 +303,7 @@ function updateBackButton() {
   backButton.disabled = !creatorViewVisible && !history.state?.wavsResolverPackView && !history.state?.wavsResolverCreatorView;
 }
 function loadingIndicatorMarkup(message, className = '') {
-  const spokes = Array.from({ length: 12 }, () => '<span aria-hidden="true"></span>').join('');
-  return `<span class="loading-indicator ${className}" role="status"><span class="loading-spinner" aria-hidden="true">${spokes}</span><span>${escapeHtml(message)}</span></span>`;
+  return `<span class="loading-indicator ${className}" role="status"><span class="loading-track" aria-hidden="true"></span><span>${escapeHtml(message)}</span></span>`;
 }
 function dismissDownloadStatus() {
   if (downloadStatus.classList.contains('hidden') || downloadStatus.classList.contains('is-leaving')) return;
@@ -1032,7 +1031,9 @@ function renderCatalogPagination(showPages) {
   if (!showPages || genreFilterLastPage < 2) return;
   const currentPage = genreFilterPage;
   const lastPage = genreFilterLastPage;
-  const start = Math.max(1, Math.min(currentPage - 2, lastPage - 4));
+  const pageCount = 10;
+  const start = Math.floor((currentPage - 1) / pageCount) * pageCount + 1;
+  const end = Math.min(start + pageCount - 1, lastPage);
   const buttons = document.createDocumentFragment();
   const addButton = (page, label, direction = false) => {
     const button = document.createElement('button');
@@ -1040,15 +1041,25 @@ function renderCatalogPagination(showPages) {
     button.dataset.catalogPage = page;
     button.textContent = label;
     button.disabled = genreFilterLoading || page < 1 || page > lastPage;
-    if (!direction) {
+    if (direction) button.className = 'catalog-page-direction';
+    else {
       button.setAttribute('aria-label', 'Página ' + page);
       if (page === currentPage) button.setAttribute('aria-current', 'page');
     }
     buttons.append(button);
   };
-  addButton(currentPage - 1, 'Anterior', true);
-  for (let page = start; page < start + Math.min(5, lastPage); page++) addButton(page, String(page));
-  addButton(currentPage + 1, 'Próximo', true);
+  const addEllipsis = () => {
+    const ellipsis = document.createElement('span');
+    ellipsis.className = 'catalog-page-ellipsis';
+    ellipsis.setAttribute('aria-hidden', 'true');
+    ellipsis.textContent = '…';
+    buttons.append(ellipsis);
+  };
+  addButton(currentPage - 1, '← Anterior', true);
+  if (start > 1) addEllipsis();
+  for (let page = start; page <= end; page++) addButton(page, String(page));
+  if (end < lastPage) addEllipsis();
+  addButton(currentPage + 1, 'Próxima →', true);
   catalogPagination.replaceChildren(buttons);
 }
 
@@ -1727,7 +1738,7 @@ function pendingDetailMarkup({ cover, title, label }) {
   const titleMarkup = title ? '<h2 class="pack-title">' + escapeHtml(title) + '</h2>' : '';
   return '<div class="pack-navigation"><button class="back-home-button" type="button">← Voltar</button></div>'
     + '<div class="pack-head pack-loading" role="status" aria-label="' + escapeHtml(label) + '">' + coverMarkup
-    + '<div class="pack-info">' + titleMarkup + '<div class="pack-loading-track" aria-hidden="true"></div></div></div>';
+    + '<div class="pack-info">' + titleMarkup + '<span class="loading-track pack-loading-track" aria-hidden="true"></span></div></div>';
 }
 
 async function openPack(link, scrollToPack = false, updateHistory = true, targetSample = null) {
