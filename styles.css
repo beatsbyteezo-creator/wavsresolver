@@ -2630,9 +2630,9 @@ body[data-theme="light"] .catalog-skeleton-cover, body[data-theme="light"] .cata
 .sidebar-home-link > span svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar-home-link { color: rgba(246,244,250,.84); }
 .sidebar-home-link:hover { color: #fff; background: rgba(255,255,255,.085); }
-.sidebar-home-link.is-active { border-color: rgba(255,255,255,.1); color: #f7f6fa; background: rgba(255,255,255,.105); box-shadow: none; }
-.sidebar-home-link.is-active > span:first-child { color: #fff; }
-body[data-theme="light"] .sidebar-home-link.is-active { border-color: rgba(74,63,91,.1); color: #302b39; background: rgba(255,255,255,.64); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
+body[data-theme="dark"] .sidebar-link.is-active { color: #f7f6fa; background: rgba(255,255,255,.105); box-shadow: none; }
+body[data-theme="dark"] .sidebar-link.is-active > span:first-child { color: #fff; }
+body[data-theme="light"] .sidebar-link.is-active { color: #302b39; background: rgba(255,255,255,.64); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
 @media (prefers-reduced-motion: reduce) { .loading-spinner, .catalog-skeleton-cover, .catalog-skeleton-lines span { animation: none; } }
 body.pack-view-active .pack-download { min-height: 36px; padding: 8px 13px; border: 1px solid rgba(255,255,255,.16); border-radius: 11px; color: #f7f6fa; background: linear-gradient(135deg, rgba(255,255,255,.16), rgba(255,255,255,.075)); box-shadow: inset 0 1px 0 rgba(255,255,255,.11), 0 5px 16px rgba(0,0,0,.14); font-weight: 650; }
 body.pack-view-active .pack-download:hover { border-color: rgba(255,255,255,.3); color: #fff; background: linear-gradient(135deg, rgba(255,255,255,.23), rgba(255,255,255,.11)); }
