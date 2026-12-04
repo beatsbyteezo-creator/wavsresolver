@@ -70,9 +70,19 @@
         <div class="catalog-results">
           <h2 class="home-catalog-title">Todos os Packs</h2>
           <p id="catalog-status" class="catalog-status" tabindex="-1" aria-live="polite">Carregando packs novos…</p>
-          <section id="sample-search-results" class="sample-search-results hidden" aria-labelledby="sample-search-heading"><h2 id="sample-search-heading">Samples encontradas</h2><div id="sample-search-list" class="sample-search-list"></div></section>
           <section id="saved-samples" class="hidden" aria-labelledby="saved-samples-title"><h2 id="saved-samples-title">Samples salvas</h2><ul id="saved-samples-list"></ul></section>
+          <div id="search-pack-heading" class="shelf-heading hidden">
+            <h2 id="search-pack-title">Packs relacionados</h2>
+            <div class="shelf-controls">
+              <button class="shelf-arrow" type="button" data-search-pack-direction="-1" aria-label="Packs anteriores">←</button>
+              <button class="shelf-arrow" type="button" data-search-pack-direction="1" aria-label="Próximos packs">→</button>
+            </div>
+          </div>
           <div id="catalog-list" class="catalog-list"></div>
+          <section id="sample-search-results" class="sample-search-results hidden" aria-labelledby="sample-search-heading">
+            <h2 id="sample-search-heading">Samples relacionadas</h2>
+            <div id="sample-search-list" class="sample-list"></div>
+          </section>
           <p id="catalog-empty" class="catalog-empty hidden">Nenhum pack encontrado. Tente mudar os filtros.</p>
           <p id="catalog-pagination-feedback" class="catalog-pagination-feedback" role="status"></p>
           <nav id="catalog-pagination" class="catalog-pagination hidden" aria-label="Páginas de Todos os Packs"></nav>

@@ -5,7 +5,8 @@ const { app, BrowserWindow, ipcMain, nativeImage } = require('electron');
 const root = process.env.WAVS_SMOKE_APP || path.resolve(__dirname, '..');
 const creator = { id: '3', username: 'creator', display: 'Criador' };
 const sampleUrl = 'https://cdn.wavs.com/sample.mp3';
-const pack = (id) => ({ id: String(id), title: 'Pack ' + id, released_at: 'just now', genres: ['R&B'], user: creator });
+const fixtureReleaseDate = new Date().toISOString();
+const pack = (id) => ({ id: String(id), title: 'Pack ' + id, released_at: fixtureReleaseDate, genres: ['R&B'], user: creator });
 const rows = (first) => Array.from({ length: 30 }, (_, index) => pack(first + index));
 const catalog = (first, page) => ({ ok: true, packs: rows(first), page, lastPage: 8, total: 240 });
 

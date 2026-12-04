@@ -21,9 +21,10 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   };
   const element = { classList: { toggle() {}, remove() {} }, dataset: {} };
   const messages = [];
+  const samples = [{ mp3: audio.src }];
   const player = section('renderer.js', 'async function playSample(', 'const sampleFilters');
   await vm.runInNewContext(player + '\nplaySample(0)', {
-    filteredSamples: [{ mp3: audio.src }],
+    playableSamples: () => samples,
     currentPack: { pack: {} },
     activeSampleIndex: 0,
     activePackPreviewId: null,
