@@ -9,6 +9,28 @@ const pack = (id) => ({ id: String(id), title: 'Pack ' + id, released_at: 'just 
 const rows = (first) => Array.from({ length: 30 }, (_, index) => pack(first + index));
 const catalog = (first, page) => ({ ok: true, packs: rows(first), page, lastPage: 8, total: 240 });
 
+function waveformFixture() {
+  const frames = 8000;
+  const wav = Buffer.alloc(44 + frames * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(frames * 2, 40);
+  for (let frame = 0; frame < frames; frame += 1) {
+    const amplitude = frame < 4000 ? 2500 : 16000;
+    wav.writeInt16LE(Math.round(amplitude * Math.sin(frame / 7)), 44 + frame * 2);
+  }
+  return wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength);
+}
+
 async function checkApp() {
   let snapshot = 1;
   let failCatalog = false;
@@ -32,6 +54,8 @@ async function checkApp() {
     'acknowledge-app-update': { ok: true }
   };
   for (const [channel, value] of Object.entries(fixed)) ipcMain.handle(channel, () => value);
+  let waveformRequests = 0;
+  ipcMain.handle('load-waveform-audio', () => { waveformRequests += 1; return waveformFixture(); });
   ipcMain.handle('load-new-packs', () => catalog(snapshot, 1));
   ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
     ? { ok: false, message: 'Sem conexão no catálogo' }
@@ -92,6 +116,9 @@ async function checkApp() {
   await run('openPackById(999,true)');
   assert.ok(await run('!creatorProfilePanel.classList.contains("hidden")'));
   await run('openPackById(400,true)');
+  await until("Boolean(panel.querySelector('.sample-waveform.waveform-ready'))");
+  assert.ok(await run("(async () => { const url = panel.querySelector('.sample-waveform').dataset.url; const peaks = await RealWaveform.getPeaks(url, 360); return peaks[30] < peaks[260] && Boolean(localStorage.getItem('wf2:' + url + '|360')); })()"));
+  assert.equal(waveformRequests, 1);
   await run('downloadSample(panel.querySelector(".sample-download:not(.pack-download)"))');
   await run('document.querySelector("#nav-downloads").click(); chooseSampleDestinationButton.click()');
   await until("sampleDestinationPath.textContent === 'C:/Nova pasta'");

@@ -529,6 +529,35 @@ ipcMain.handle('load-catalog-genres', async () => {
 });
 ipcMain.handle('load-new-packs', () => loadGenrePacks('all', 1));
 
+ipcMain.handle('load-waveform-audio', async (_event, rawUrl) => {
+  const url = new URL(rawUrl);
+  if (url.origin !== 'https://cdn.wavs.com' || url.username || url.password || !url.pathname.toLowerCase().endsWith('.mp3')) {
+    throw new Error('Endereço de prévia MP3 inválido.');
+  }
+  const maxBytes = 24 * 1024 * 1024;
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000) });
+  if (!response.ok || !response.body) throw new Error('Não foi possível ler a prévia para desenhar a onda.');
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    if (Number(response.headers.get('content-length')) > maxBytes) throw new Error('Prévia muito grande para desenhar a onda.');
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) throw new Error('Prévia muito grande para desenhar a onda.');
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return bytes.buffer;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+});
+
 ipcMain.handle('load-pack-preview', async (_event, rawPackId) => {
   const packId = String(rawPackId ?? '').trim();
   if (!/^\d+$/.test(packId)) return { ok: false, message: 'O pack selecionado não tem um identificador válido.' };

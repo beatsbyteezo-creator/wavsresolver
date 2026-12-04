@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('wavsResolver', {
   loadPack: (link) => ipcRenderer.invoke('load-pack', link),
   loadCatalogGenres: () => ipcRenderer.invoke('load-catalog-genres'),
   loadNewPacks: () => ipcRenderer.invoke('load-new-packs'),
+  loadWaveformAudio: (url) => ipcRenderer.invoke('load-waveform-audio', url),
   loadPackPreview: (packId) => ipcRenderer.invoke('load-pack-preview', packId),
   loadGenrePacks: (genreId, page) => ipcRenderer.invoke('load-genre-packs', genreId, page),
   searchPacks: (query, page, creator) => ipcRenderer.invoke('search-packs', query, page, creator),

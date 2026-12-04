@@ -50,7 +50,7 @@ test('sair do pack ignora a resposta de uma requisição pendente', async () => 
   const ctx = vm.createContext({
     packRequestVersion: 0,
     activePackPreviewId: null,
-    sampleWaveformObserver: undefined,
+    destroyPackWaveforms() {},
     appShell: {},
     findPackById: () => null,
     escapeHtml: (value) => value,

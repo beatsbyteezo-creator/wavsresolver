@@ -136,21 +136,12 @@ const catalogRefreshInterval = 60_000;
 const startupPackSnapshotKey = 'wavsresolver.startup-pack-snapshot.v1';
 let startupPackCheckHandled = false;
 const samplePageSize = 15;
-let audioContext;
 let notificationAudioContext;
-const waveformCache = new Map();
-const waveformTaskQueue = [];
-const normalizedWaveformCache = new WeakMap();
-const waveformLayerCache = new WeakMap();
 const packReleaseDateCache = new WeakMap();
 let activeSampleIndex = -1;
 let lastWaveformSampleIndex = -1;
 let playerAnimationFrame = 0;
-const waveformPalettes = new Map();
-let activeWaveformTasks = 0;
-let sampleWaveformObserver;
 let hoveredPackCard;
-const maxConcurrentWaveformTasks = 2;
 const packPreviewCache = new Map();
 let packHoverRequestId = 0;
 let packHoverCard = null;
@@ -167,9 +158,7 @@ function applyTheme(theme) {
   const isLight = theme === 'light';
   document.body.dataset.theme = isLight ? 'light' : 'dark';
   for (const canvas of document.querySelectorAll('.sample-waveform, .bottom-player-waveform')) {
-    if (!canvas.waveformPeaks?.length) continue;
-    const progress = canvas._waveformProgressPixel >= 0 ? canvas._waveformProgressPixel / canvas.width : -1;
-    drawWaveform(canvas, canvas.waveformPeaks, progress);
+    canvas.realWaveform?.setColors(waveformColors());
   }
   themeToggleButton.innerHTML = '<span aria-hidden="true">' + (isLight ? '&#9790;' : '&#9788;') + '</span>Tema ' + (isLight ? 'escuro' : 'claro');
   themeToggleButton.setAttribute('aria-label', 'Mudar para tema ' + (isLight ? 'escuro' : 'claro'));
@@ -676,26 +665,13 @@ async function playPackHoverPreview(card) {
     for (const [key, value] of Object.entries({ url, title: pack.title || 'wavs-pack-preview', tempo: '', author: creator })) {
       bottomPlayerDownload.dataset[key] = String(value);
     }
-    bottomPlayerWaveform.waveformPeaks = null;
-    bottomPlayerWaveform.classList.add('waveform-loading');
-    bottomPlayerWaveform.classList.remove('waveform-unavailable');
     showBottomPlayer();
-    drawWaveform(bottomPlayerWaveform, null);
+    mountWaveform(bottomPlayerWaveform, url);
     card.classList.add('is-previewing');
     const previewButton = card.querySelector('.catalog-preview-button');
     previewButton?.setAttribute('aria-pressed', 'true');
     previewButton?.setAttribute('aria-label', `Parar prévia de ${pack.title || 'pack'}`);
-    getWaveformPeaks(url).then((peaks) => {
-      if (activePackPreviewId !== packId) return;
-      bottomPlayerWaveform.waveformPeaks = peaks;
-      bottomPlayerWaveform.classList.remove('waveform-loading', 'waveform-unavailable');
-      updateBottomPlayer();
-    }).catch((error) => {
-      if (activePackPreviewId !== packId) return;
-      bottomPlayerWaveform.title = error.message;
-      bottomPlayerWaveform.classList.remove('waveform-loading');
-      bottomPlayerWaveform.classList.add('waveform-unavailable');
-    });
+
     updateBottomPlayer();
     await bottomPlayerAudio.play();
   } catch (error) {
@@ -1095,10 +1071,7 @@ function renderCatalog() {
       ? 'Os filtros se aplicam aos resultados carregados.'
       : 'Período e ordenação se aplicam à página atual.';
   const catalogSource = isFavoritesView ? favoritePacks : globalSearchMode ? globalSearchPacks : discoveryView ? discoveryPacks : catalogPacks;
-  const recentIds = sidebarSection === 'home' && !globalSearchMode && !genreView
-    ? new Set(homeRecentPacks().map((pack) => String(pack.id))) : new Set();
   filteredCatalogPacks = sortPacks(catalogSource.filter((pack) => {
-    if (recentIds.has(String(pack.id))) return false;
     const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
     const creator = pack.user?.display || pack.user?.username || '';
     const searchText = [pack.title, creator, ...genres].join(' ').toLocaleLowerCase();
@@ -1599,7 +1572,7 @@ async function loadDiscoveryPacks(filterId, filterName, page = 1, append = false
 
 function clearPackView() {
   packRequestVersion += 1;
-  sampleWaveformObserver?.disconnect();
+  destroyPackWaveforms();
   panel.setAttribute('aria-busy', 'false');
   stopBottomPlayer();
   panel.replaceChildren();
@@ -1808,7 +1781,7 @@ async function openPack(link, scrollToPack = false, updateHistory = true, target
     closeCreatorProfile();
   }
   if (!keepPreview) stopBottomPlayer();
-  sampleWaveformObserver?.disconnect();
+  destroyPackWaveforms();
   renderPendingPack(link, previousScrollTop);
   panel.setAttribute('aria-busy', 'true');
   panel.classList.remove('hidden');
@@ -1889,224 +1862,58 @@ function formatTime(seconds) {
   return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-function drawWaveform(canvas, peaks, progress = 0) {
-  const rect = canvas.getBoundingClientRect();
-  const scale = window.devicePixelRatio || 1;
-  const width = Math.max(1, Math.round(rect.width * scale));
-  const height = Math.max(1, Math.round(rect.height * scale));
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  const clampedProgress = progress < 0 ? -1 : Math.min(1, Math.max(0, progress));
-  const progressPixel = clampedProgress < 0 ? -1 : Math.floor(width * clampedProgress);
-  const hoverState = canvas.matches(':hover');
-  const theme = document.body.dataset.theme;
-  const layerKey = `${theme}:${width}x${height}`;
-  const sameBase = canvas._waveformPeaks === peaks
-    && canvas._waveformLayerKey === layerKey
-    && canvas._waveformHoverState === hoverState;
-  if (sameBase && canvas._waveformProgressPixel === progressPixel) return;
-  if (!peaks?.length) {
-    context.clearRect(0, 0, width, height);
-    canvas._waveformPeaks = peaks;
-    canvas._waveformLayerKey = layerKey;
-    canvas._waveformHoverState = hoverState;
-    canvas._waveformProgressPixel = progressPixel;
-    return;
-  }
-  let normalized = normalizedWaveformCache.get(peaks);
-  if (!normalized) {
-    let maxPeak = 0.001;
-    for (const peak of peaks) maxPeak = Math.max(maxPeak, peak);
-    normalized = peaks.map((peak) => Math.max(0.012, peak / maxPeak));
-    normalizedWaveformCache.set(peaks, normalized);
-  }
-  let waveformPalette = waveformPalettes.get(theme);
-  if (!waveformPalette) {
-    const rootStyle = getComputedStyle(document.body);
-    waveformPalette = {
-      idle: rootStyle.getPropertyValue('--waveform-idle').trim(),
-      start: rootStyle.getPropertyValue('--waveform-active-start').trim(),
-      mid: rootStyle.getPropertyValue('--waveform-active-mid').trim(),
-      end: rootStyle.getPropertyValue('--waveform-active-end').trim()
-    };
-    waveformPalettes.set(theme, waveformPalette);
-  }
-  let layersBySize = waveformLayerCache.get(peaks);
-  if (!layersBySize) {
-    layersBySize = new Map();
-    waveformLayerCache.set(peaks, layersBySize);
-  }
-  let layers = layersBySize.get(layerKey);
-  if (!layers) {
-    const center = height / 2;
-    const drawShape = (layerContext, padding = 0) => {
-      layerContext.beginPath();
-      layerContext.moveTo(padding, center + padding);
-      for (let index = 0; index < normalized.length; index += 1) {
-        const x = index / (normalized.length - 1) * width + padding;
-        layerContext.lineTo(x, center + padding - Math.max(1, normalized[index] * height * 0.48));
-      }
-      for (let index = normalized.length - 1; index >= 0; index -= 1) {
-        const x = index / (normalized.length - 1) * width + padding;
-        layerContext.lineTo(x, center + padding + Math.max(1, normalized[index] * height * 0.48));
-      }
-      layerContext.closePath();
-    };
-    const idle = document.createElement('canvas');
-    idle.width = width;
-    idle.height = height;
-    const idleContext = idle.getContext('2d');
-    if (!idleContext) return;
-    drawShape(idleContext);
-    idleContext.fillStyle = waveformPalette.idle;
-    idleContext.fill();
+window.RealWaveform.setFetcher((url) => window.wavsResolver.loadWaveformAudio(url));
 
-    const active = document.createElement('canvas');
-    active.width = width;
-    active.height = height;
-    const activeContext = active.getContext('2d');
-    if (!activeContext) return;
-    drawShape(activeContext);
-    const gradient = activeContext.createLinearGradient(0, 0, width, 0);
-    gradient.addColorStop(0, waveformPalette.start);
-    gradient.addColorStop(0.58, waveformPalette.mid);
-    gradient.addColorStop(1, waveformPalette.end);
-    activeContext.fillStyle = gradient;
-    activeContext.fill();
-    // Give the canvas shadow room beyond the waveform's near-edge peaks, then erase
-    // its solid center so only a soft, contour-following halo remains.
-    const glowPadding = Math.ceil(12 * scale);
-    const glow = document.createElement('canvas');
-    glow.width = width + glowPadding * 2;
-    glow.height = height + glowPadding * 2;
-    const glowContext = glow.getContext('2d');
-    if (!glowContext) return;
-    drawShape(glowContext, glowPadding);
-    glowContext.fillStyle = '#fff';
-    glowContext.shadowColor = 'rgba(255,255,255,.9)';
-    glowContext.shadowBlur = 8 * scale;
-    glowContext.fill();
-    glowContext.globalCompositeOperation = 'destination-out';
-    glowContext.shadowBlur = 0;
-    drawShape(glowContext, glowPadding);
-    glowContext.fill();
+function waveformColors() {
+  return {
+    played: '#FFFFFF',
+    idle: document.body.dataset.theme === 'light' ? 'rgba(63,48,80,.46)' : 'rgba(229,224,239,.48)'
+  };
+}
 
-    layers = { idle, active, glow, glowPadding };
-    layersBySize.set(layerKey, layers);
-  }
-  const previousProgressPixel = sameBase ? canvas._waveformProgressPixel : -1;
-  const needsFullRedraw = !sameBase || progressPixel < previousProgressPixel;
-  if (needsFullRedraw) {
-    context.clearRect(0, 0, width, height);
-    context.drawImage(layers.idle, 0, 0);
-  }
-  const activeStart = needsFullRedraw ? 0 : Math.max(0, previousProgressPixel);
-  const activeEnd = Math.max(0, progressPixel);
-  if (progressPixel >= 0 && activeEnd > activeStart) {
-    context.save();
-    context.beginPath();
-    context.rect(activeStart, 0, activeEnd - activeStart, height);
-    context.clip();
-    const glowActiveSegment = hoverState;
-    if (glowActiveSegment) {
-      context.drawImage(layers.glow, -layers.glowPadding, -layers.glowPadding);
+function mountWaveform(canvas, url, sampleIndex = null) {
+  canvas.realWaveform?.destroy();
+  canvas.classList.remove('waveform-unavailable', 'waveform-ready');
+  canvas.classList.add('waveform-loading');
+  canvas.removeAttribute('title');
+  canvas.realWaveform = window.RealWaveform.create(canvas, url, {
+    ...waveformColors(),
+    bars: 360,
+    barWidth: 2,
+    gap: 1,
+    root: sampleIndex === null ? null : appShell,
+    onSeek(progress) {
+      const duration = bottomPlayerAudio.duration;
+      if ((sampleIndex !== null && activeSampleIndex !== sampleIndex) || !Number.isFinite(duration) || duration <= 0) return;
+      bottomPlayerAudio.currentTime = progress * duration;
+      updateBottomPlayer();
+    },
+    onLoad() {
+      canvas.classList.remove('waveform-loading');
+      canvas.classList.add('waveform-ready');
+    },
+    onError(error) {
+      canvas.classList.remove('waveform-loading');
+      canvas.classList.add('waveform-unavailable');
+      canvas.title = error.message || 'O desenho da prévia está indisponível.';
     }
-    context.drawImage(layers.active, 0, 0);
-    context.restore();
-  }
-  canvas._waveformPeaks = peaks;
-  canvas._waveformLayerKey = layerKey;
-  canvas._waveformHoverState = hoverState;
-  canvas._waveformProgressPixel = progressPixel;
+  });
 }
 
-function getWaveformPeaks(url) {
-  if (!waveformCache.has(url)) {
-    const waveform = new Promise((resolve, reject) => {
-      waveformTaskQueue.push(async () => {
-        try {
-          const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-          if (!response.ok) throw new Error(`O WAVS respondeu ${response.status} ao carregar a prévia.`);
-          const audioData = await response.arrayBuffer();
-          audioContext ||= new AudioContext();
-          const decoded = await audioContext.decodeAudioData(audioData);
-          const channels = Array.from({ length: decoded.numberOfChannels }, (_, index) => decoded.getChannelData(index));
-          const bucketCount = 360;
-          resolve(Array.from({ length: bucketCount }, (_, bucket) => {
-            const start = Math.floor(bucket * decoded.length / bucketCount);
-            const end = Math.max(start + 1, Math.floor((bucket + 1) * decoded.length / bucketCount));
-            const stride = Math.max(1, Math.floor((end - start) / 32));
-            let energy = 0;
-            let frameCount = 0;
-            for (const channel of channels) {
-              for (let frame = start + Math.floor(stride / 2); frame < end; frame += stride) {
-                energy += channel[frame] ** 2;
-                frameCount += 1;
-              }
-            }
-            return frameCount ? Math.sqrt(energy / frameCount) : 0;
-          }));
-        } catch (error) {
-          reject(error);
-        } finally {
-          activeWaveformTasks -= 1;
-          processWaveformQueue();
-        }
-      });
-      processWaveformQueue();
-    });
-    waveformCache.set(url, waveform);
-    waveform.catch(() => waveformCache.delete(url));
-  }
-  return waveformCache.get(url);
-}
-
-function processWaveformQueue() {
-  while (activeWaveformTasks < maxConcurrentWaveformTasks && waveformTaskQueue.length) {
-    const task = waveformTaskQueue.shift();
-    activeWaveformTasks += 1;
-    task();
+function destroyPackWaveforms() {
+  for (const canvas of panel.querySelectorAll('.sample-waveform')) {
+    canvas.realWaveform?.destroy();
+    canvas.realWaveform = null;
   }
 }
 
 function setupSamplePlayers(samples) {
-  if ('IntersectionObserver' in window) {
-    sampleWaveformObserver ??= new IntersectionObserver((entries, observer) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        if (entry.target.isConnected) loadSampleWaveform(entry.target);
-      }
-    }, { root: appShell, rootMargin: '120px 0px' });
-  }
   for (const sample of samples) {
     const playButton = sample.querySelector('.sample-play');
     if (playButton) playButton.addEventListener('click', () => playSample(Number(playButton.dataset.sampleIndex)));
     const waveform = sample.querySelector('.sample-waveform');
     if (!waveform) continue;
-    const redrawWaveformHover = () => {
-      if (!waveform.waveformPeaks) return;
-      const isActive = Number(waveform.dataset.sampleIndex) === activeSampleIndex;
-      const duration = Number.isFinite(bottomPlayerAudio.duration) ? bottomPlayerAudio.duration : 0;
-      drawWaveform(waveform, waveform.waveformPeaks, isActive && duration
-        ? bottomPlayerAudio.currentTime / duration
-        : -1);
-    };
-    waveform.addEventListener('pointerenter', redrawWaveformHover);
-    waveform.addEventListener('pointerleave', redrawWaveformHover);
-    waveform.addEventListener('click', (event) => {
-      const sampleIndex = Number(waveform.dataset.sampleIndex);
-      if (sampleIndex !== activeSampleIndex || !Number.isFinite(bottomPlayerAudio.duration)) return;
-      const bounds = waveform.getBoundingClientRect();
-      if (!bounds.width) return;
-      const progress = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
-      bottomPlayerAudio.currentTime = progress * bottomPlayerAudio.duration;
-      updateBottomPlayer();
-    });
+    mountWaveform(waveform, waveform.dataset.url, Number(waveform.dataset.sampleIndex));
     waveform.addEventListener('keydown', (event) => {
       const sampleIndex = Number(waveform.dataset.sampleIndex);
       if (sampleIndex !== activeSampleIndex) return;
@@ -2125,27 +1932,7 @@ function setupSamplePlayers(samples) {
         bottomPlayerAudio.currentTime + (event.key === 'ArrowRight' ? 5 : -5)));
       updateBottomPlayer();
     });
-    if (sampleWaveformObserver) sampleWaveformObserver.observe(waveform);
-    else loadSampleWaveform(waveform);
   }
-}
-
-function loadSampleWaveform(waveform) {
-  getWaveformPeaks(waveform.dataset.url).then((peaks) => {
-    if (!waveform.isConnected) return;
-    waveform.waveformPeaks = peaks;
-    waveform.classList.remove('waveform-loading');
-    waveform.classList.add('waveform-ready');
-    const progress = Number(waveform.dataset.sampleIndex) === activeSampleIndex && Number.isFinite(bottomPlayerAudio.duration)
-      ? bottomPlayerAudio.currentTime / bottomPlayerAudio.duration
-      : -1;
-    drawWaveform(waveform, peaks, progress);
-  }).catch((error) => {
-    if (!waveform.isConnected) return;
-    waveform.classList.remove('waveform-loading');
-    waveform.classList.add('waveform-unavailable');
-    waveform.title = error.message || 'A waveform desta prévia está indisponível.';
-  });
 }
 
 function findAdjacentPlayableSample(direction) {
@@ -2159,7 +1946,7 @@ function findAdjacentPlayableSample(direction) {
 function updateBottomPlayer() {
   const duration = Number.isFinite(bottomPlayerAudio.duration) ? bottomPlayerAudio.duration : 0;
   const progress = duration ? bottomPlayerAudio.currentTime / duration : 0;
-  drawWaveform(bottomPlayerWaveform, bottomPlayerWaveform.waveformPeaks, bottomPlayerWaveform.waveformPeaks ? progress : -1);
+  bottomPlayerWaveform.realWaveform?.setProgress(progress);
   const timeText = `${formatTime(bottomPlayerAudio.currentTime)} / ${formatTime(duration)}`;
   if (bottomPlayerTime.textContent !== timeText) bottomPlayerTime.textContent = timeText;
   const progressValue = String(Math.round(progress * 100));
@@ -2193,11 +1980,11 @@ function updateBottomPlayer() {
   }
   if (lastWaveformSampleIndex !== activeSampleIndex) {
     const previousWaveform = panel.querySelector(`.sample-waveform[data-sample-index="${lastWaveformSampleIndex}"]`);
-    if (previousWaveform?.waveformPeaks) drawWaveform(previousWaveform, previousWaveform.waveformPeaks, -1);
+    previousWaveform?.realWaveform?.setProgress(0);
     lastWaveformSampleIndex = activeSampleIndex;
   }
   const activeWaveform = panel.querySelector(`.sample-waveform[data-sample-index="${activeSampleIndex}"]`);
-  if (activeWaveform?.waveformPeaks) drawWaveform(activeWaveform, activeWaveform.waveformPeaks, duration ? progress : -1);
+  activeWaveform?.realWaveform?.setProgress(progress);
   if (bottomPlayerAudio.paused) {
     cancelAnimationFrame(playerAnimationFrame);
     playerAnimationFrame = 0;
@@ -2215,10 +2002,10 @@ function animatePlayerFrame(timestamp) {
     return;
   }
   lastWaveformFrame = timestamp;
-  drawWaveform(bottomPlayerWaveform, bottomPlayerWaveform.waveformPeaks, bottomPlayerWaveform.waveformPeaks ? progress : -1);
+  bottomPlayerWaveform.realWaveform?.setProgress(progress);
   const activePackWaveform = panel.querySelector(`.sample-waveform[data-sample-index="${activeSampleIndex}"]`);
-  if (activePackWaveform?.waveformPeaks) {
-    drawWaveform(activePackWaveform, activePackWaveform.waveformPeaks, progress);
+  if (activePackWaveform) {
+    activePackWaveform.realWaveform?.setProgress(progress);
     const value = String(Math.round(progress * 100));
     if (activePackWaveform.getAttribute('aria-valuenow') !== value) activePackWaveform.setAttribute('aria-valuenow', value);
   }
@@ -2259,8 +2046,9 @@ function stopBottomPlayer() {
     document.body.classList.remove('player-active');
   }
   bottomPlayerDownload.classList.add('hidden');
-  bottomPlayerWaveform.waveformPeaks = null;
-  drawWaveform(bottomPlayerWaveform, null);
+  bottomPlayerWaveform.realWaveform?.destroy();
+  bottomPlayerWaveform.realWaveform = null;
+  bottomPlayerWaveform.getContext('2d')?.clearRect(0, 0, bottomPlayerWaveform.width, bottomPlayerWaveform.height);
   updateBottomPlayer();
 }
 
@@ -2294,22 +2082,7 @@ async function playSample(index) {
     bottomPlayerAudio.pause();
     bottomPlayerAudio.src = sample.mp3;
     bottomPlayerAudio.load();
-    bottomPlayerWaveform.waveformPeaks = null;
-    bottomPlayerWaveform.classList.add('waveform-loading');
-    bottomPlayerWaveform.classList.remove('waveform-unavailable');
-    bottomPlayerWaveform.removeAttribute('title');
-    drawWaveform(bottomPlayerWaveform, null);
-    getWaveformPeaks(sample.mp3).then((peaks) => {
-      if (filteredSamples[activeSampleIndex] !== sample) return;
-      bottomPlayerWaveform.waveformPeaks = peaks;
-      bottomPlayerWaveform.classList.remove('waveform-loading', 'waveform-unavailable');
-      updateBottomPlayer();
-    }).catch((error) => {
-      if (filteredSamples[activeSampleIndex] !== sample) return;
-      bottomPlayerWaveform.title = error.message;
-      bottomPlayerWaveform.classList.remove('waveform-loading');
-      bottomPlayerWaveform.classList.add('waveform-unavailable');
-    });
+    mountWaveform(bottomPlayerWaveform, sample.mp3);
   }
   updateBottomPlayer();
   try {
@@ -2365,7 +2138,7 @@ function renderSample(sample, pack, index) {
 }
 
 function renderSamplePage() {
-  sampleWaveformObserver?.disconnect();
+  destroyPackWaveforms();
   if (!currentPack) return;
   const start = currentSamplePage * samplePageSize;
   const end = Math.min(start + samplePageSize, filteredSamples.length);
@@ -2402,7 +2175,7 @@ function filterPackSamples() {
   const query = sampleSearchInput.value.trim().toLocaleLowerCase();
   const sampleList = panel.querySelector('.sample-list');
   currentSamplePage = 0;
-  sampleWaveformObserver?.disconnect();
+  destroyPackWaveforms();
   if (activeSampleIndex >= 0) stopBottomPlayer();
   sampleList.replaceChildren();
   filteredSamples = currentPack.samples.filter((sample) => {
@@ -3113,12 +2886,6 @@ bottomPlayerAudio.addEventListener('ended', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('loadedmetadata', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('timeupdate', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('error', () => setDownloadStatus('Esta prévia MP3 está indisponível.'));
-bottomPlayerWaveform.addEventListener('click', (event) => {
-  if (!Number.isFinite(bottomPlayerAudio.duration)) return;
-  const bounds = bottomPlayerWaveform.getBoundingClientRect();
-  bottomPlayerAudio.currentTime = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)) * bottomPlayerAudio.duration;
-  updateBottomPlayer();
-});
 bottomPlayerWaveform.addEventListener('keydown', (event) => {
   if (!Number.isFinite(bottomPlayerAudio.duration) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   event.preventDefault();

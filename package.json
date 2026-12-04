@@ -27,6 +27,7 @@
       "main.cjs",
       "preload.cjs",
       "renderer.js",
+      "waveform.js",
       "index.html",
       "styles.css",
       "fonts/**",
