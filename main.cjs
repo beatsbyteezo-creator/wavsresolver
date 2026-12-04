@@ -219,6 +219,24 @@ function pathReservationKey(filePath) {
   return process.platform === 'win32' ? normalizedPath.toLowerCase() : normalizedPath;
 }
 
+function downloadedSamples() {
+  return Array.isArray(appSettings.downloadedSamples)
+    ? appSettings.downloadedSamples.filter((entry) => typeof entry?.url === 'string' && typeof entry.path === 'string') : [];
+}
+
+function rememberDownloadedSample(url, filePath, title) {
+  const entries = downloadedSamples().filter((entry) => entry.url !== url);
+  entries.unshift({ url, path: filePath, title: title || path.basename(filePath) });
+  const result = persistAppSettings({ downloadedSamples: entries.slice(0, 500) });
+  if (!result.ok) console.warn(result.message);
+}
+
+function downloadedSamplePath(url) {
+  const filePath = downloadedSamples().find((entry) => entry.url === url)?.path;
+  try { return typeof filePath === 'string' && path.isAbsolute(filePath)
+    && fs.statSync(filePath, { throwIfNoEntry: false })?.isFile() ? filePath : ''; } catch { return ''; }
+}
+
 function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFolderName = '') {
   let url;
   try { url = new URL(rawUrl); } catch { throw new Error('O link da prévia MP3 é inválido.'); }
@@ -262,9 +280,10 @@ function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFo
     request.directory === targetDirectory && request.filename === downloadFilename
   );
   if (alreadyExists || alreadyInProgress) {
+    if (alreadyExists && !alreadyInProgress) rememberDownloadedSample(url.href, expectedPath, rawTitle);
     return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress };
   }
-  const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory });
+  const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory, title: rawTitle });
   try {
     mainWindow.webContents.downloadURL(url.href);
   } catch (error) {
@@ -502,6 +521,12 @@ ipcMain.handle('load-pack', async (_event, link) => {
   }
 });
 
+ipcMain.handle('load-catalog-genres', async () => {
+  try {
+    const { data } = await apiRequest('/api/genres');
+    return Array.isArray(data) ? data.filter((genre) => genre?.title && /^\d+$/.test(String(genre.id))) : [];
+  } catch { return []; }
+});
 ipcMain.handle('load-new-packs', () => loadGenrePacks('all', 1));
 
 ipcMain.handle('load-pack-preview', async (_event, rawPackId) => {
@@ -918,6 +943,21 @@ ipcMain.handle('cancel-sample-preview-download', (_event, rawDownloadId) => {
   return { ok: true };
 });
 
+ipcMain.handle('get-downloaded-samples', () => downloadedSamples()
+  .filter((entry) => downloadedSamplePath(entry.url))
+  .map(({ url, title }) => ({ url, title })));
+ipcMain.handle('open-sample-directory', async (_event, url) => {
+  if (!url) return { error: await shell.openPath(sampleDownloadDirectory) };
+  const filePath = downloadedSamplePath(url);
+  if (!filePath) return { error: 'O arquivo não está mais na pasta de downloads.' };
+  shell.showItemInFolder(filePath);
+  return { error: '' };
+});
+ipcMain.on('drag-downloaded-sample', (event, url) => {
+  const filePath = downloadedSamplePath(url);
+  if (filePath) event.sender.startDrag({ file: filePath, icon: getAppWindowIconPath() });
+});
+
 ipcMain.handle('get-sample-download-directory', () => sampleDownloadDirectory);
 ipcMain.handle('choose-sample-download-directory', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -976,6 +1016,7 @@ app.whenReady().then(() => {
       reservedPaths.delete(pathReservationKey(destination));
       activeDownloads.delete(itemUrl);
       clearDownloadRequest(itemUrl, request);
+      if (state === 'completed') rememberDownloadedSample(itemUrl, destination, request.title);
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-finished', { downloadId: itemUrl, filename: path.basename(destination), state, path: destination });
     });
     if (request?.cancelled) item.cancel();

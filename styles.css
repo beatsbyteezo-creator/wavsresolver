@@ -3681,3 +3681,80 @@ body[data-theme="dark"] {
 .download-queue-row strong, .download-queue-row span { display: block; overflow-wrap: anywhere; }
 .download-queue-row span { margin-top: 4px; }
 .download-queue-row button { padding: 7px 10px; }
+
+/* Catalog and sample tools */
+.catalog-card .catalog-pack-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  height: 2.5em;
+  white-space: normal;
+}
+body[data-theme] .catalog-card :is(.catalog-arrow, .favorite-pack-button) {
+  color: #fff;
+  background: #100e19d9;
+  border: 1px solid #ffffff55;
+}
+body[data-theme] .catalog-card .favorite-pack-button.is-saved { color: #ffb9d2; }
+body[data-theme] .genre-pill.is-active { color: #21182f; background: var(--accent); border-color: transparent; }
+.home-order { display: none; }
+.home-landing .home-order, .catalog-page-jump { display: flex; align-items: center; gap: 9px; font-size: 12px; }
+.home-order { margin-bottom: 12px; }
+.home-order select, .catalog-page-jump input {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #a78bfa55;
+  border-radius: 8px;
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.home-order select { color-scheme: dark; }
+body[data-theme="light"] .home-order select { color-scheme: light; }
+.catalog-page-jump { justify-content: center; margin: -12px 0 28px; }
+.catalog-page-jump input { width: 74px; }
+.catalog-page-jump button, #saved-samples button { padding: 7px 11px; border-radius: 8px; background: var(--accent); color: #21182f; }
+#saved-samples ul { padding-left: 0; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+
+.download-folder-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.download-format-note { width: 100%; margin: 0; color: var(--catalog-label); font-size: 13px; }
+#download-queue-empty { padding: 22px 16px; border: 1px dashed #a78bfa55; border-radius: 12px; }
+#download-preview { display: block; width: min(100%, 400px); margin: 10px 0; }
+.download-queue-row progress { display: block; margin-top: 6px; accent-color: var(--accent); }
+body.downloads-active footer { display: none; }
+
+body[data-theme="dark"] { --waveform-idle: #9a95a8; }
+body.pack-view-active .sample:hover .sample-waveform { filter: brightness(1.15) !important; }
+body.player-active.pack-view-active .sample-list { padding-bottom: 28px; }
+.sample-actions { display: flex; align-items: center; gap: 5px; }
+.sample-actions button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--catalog-label);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.sample-actions .sample-download { font-size: 16px; }
+.sample-actions .sample-drag { cursor: grab; }
+.sample-actions .sample-favorite[aria-pressed="true"] { color: #f9a9ce; }
+.sample-download-label {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 4px);
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: #fff;
+  background: #21182f;
+  font-size: 11px;
+  pointer-events: none;
+  visibility: hidden;
+}
+.sample-download:is(:hover, :focus-visible) .sample-download-label { visibility: visible; }
+.sample-detail[aria-pressed="true"] { background: var(--accent); color: #21182f; }
+.sample-filter-summary { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sample-filter-summary .sample-filter-status { white-space: normal; }

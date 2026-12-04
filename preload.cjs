@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('wavsResolver', {
   loadPack: (link) => ipcRenderer.invoke('load-pack', link),
+  loadCatalogGenres: () => ipcRenderer.invoke('load-catalog-genres'),
   loadNewPacks: () => ipcRenderer.invoke('load-new-packs'),
   loadPackPreview: (packId) => ipcRenderer.invoke('load-pack-preview', packId),
   loadGenrePacks: (genreId, page) => ipcRenderer.invoke('load-genre-packs', genreId, page),
@@ -17,6 +18,9 @@ contextBridge.exposeInMainWorld('wavsResolver', {
   saveAppPreference: (key, value) => ipcRenderer.invoke('save-app-preference', key, value),
   downloadSamplePreview: (url, title, tempo, author, folderName) => ipcRenderer.invoke('download-sample-preview', url, title, tempo, author, folderName),
   cancelSamplePreviewDownload: (downloadId) => ipcRenderer.invoke('cancel-sample-preview-download', downloadId),
+  getDownloadedSamples: () => ipcRenderer.invoke('get-downloaded-samples'),
+  openSampleDirectory: (url) => ipcRenderer.invoke('open-sample-directory', url),
+  dragDownloadedSample: (url) => ipcRenderer.send('drag-downloaded-sample', url),
   getSampleDownloadDirectory: () => ipcRenderer.invoke('get-sample-download-directory'),
   chooseSampleDownloadDirectory: () => ipcRenderer.invoke('choose-sample-download-directory'),
   onDownloadProgress: (callback) => { const listener = (_event, data) => callback(data); ipcRenderer.on('download-progress', listener); return () => ipcRenderer.removeListener('download-progress', listener); },

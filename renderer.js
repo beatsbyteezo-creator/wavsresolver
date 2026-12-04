@@ -470,7 +470,7 @@ function sampleDetails(sample) {
   return [
     sample.tempo ? { label: 'BPM', value: `${sample.tempo}` } : null,
     sample.key_value ? { label: 'Tom', value: `${sample.key_value}${sample.key_is_minor ? ' menor' : ' maior'}` } : null,
-    genres.length ? { label: 'Estilo', value: genres.join(', ') } : null
+    ...[...new Set(genres)].map((value) => ({ label: 'Estilo', value }))
   ].filter(Boolean);
 }
 function plainDescription(value) {
@@ -552,11 +552,13 @@ function formatRelativeReleaseTime(pack) {
   );
 }
 
+let catalogGenres = [];
+
 function updateCatalogGenreOptions() {
   const selectedGenre = catalogGenreSelect.value;
-  const genres = getCatalogGenres([...catalogPacks, ...discoveryPacks, ...favoritePacks, ...globalSearchPacks]);
+  const genres = [...new Set([...catalogGenres.map((genre) => genre.title), ...getCatalogGenres([...catalogPacks, ...discoveryPacks, ...favoritePacks, ...globalSearchPacks])])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   catalogGenreSelect.replaceChildren(new Option('Todos os gêneros', ''));
-  const genreIds = new Map();
+  const genreIds = new Map(catalogGenres.map((genre) => [genre.title, String(genre.id)]));
   for (const pack of [...catalogPacks, ...discoveryPacks, ...favoritePacks, ...globalSearchPacks]) {
     for (const genre of pack.genres || []) {
       if (genre && typeof genre === 'object' && genre.id !== undefined) {
@@ -979,6 +981,11 @@ const downloadsNavigationButton = document.querySelector('#nav-downloads');
 const downloadsView = document.querySelector('#downloads-view');
 const catalogPagination = document.querySelector('#catalog-pagination');
 const catalogPaginationFeedback = document.querySelector('#catalog-pagination-feedback');
+const catalogPageJump = document.querySelector('#catalog-page-jump');
+const catalogPageNumber = document.querySelector('#catalog-page-number');
+const homeSortSelect = document.querySelector('#home-sort');
+
+function homeRecentPacks() { return sortRecentPacks(catalogPacks).slice(0, homeShelfSize); }
 
 function renderHomeHighlights() {
   const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
@@ -988,14 +995,13 @@ function renderHomeHighlights() {
   recentShelf.classList.toggle('hidden', !showHome || (!catalogPacks.length && !catalogRefreshInFlight));
   if (!showGenres) return;
   if (showHome) {
-    const recent = sortRecentPacks(catalogPacks);
-    renderPackCards(recentList, recent.slice(0, homeShelfSize), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
+    renderPackCards(recentList, homeRecentPacks(), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
   }
   if (showHome) {
     catalogTitle.textContent = 'Início';
     catalogDescription.textContent = 'Encontre seu próximo som no catálogo WAVS.';
   }
-  const genres = getCatalogGenres(catalogPacks).slice(0, 8);
+  const genres = [...catalogGenreSelect.options].slice(1).map((option) => option.value);
   recentGenres.innerHTML = `<button class="genre-pill${!catalogGenreSelect.value || genreFilterId === 'all' ? ' is-active' : ''}" type="button" data-genre="">Todos</button>${genres.map((genre) => `<button class="genre-pill${catalogGenreSelect.value === genre ? ' is-active' : ''}" type="button" data-genre="${escapeHtml(genre)}">${escapeHtml(genre)}</button>`).join('')}`;
   recentGenres.querySelectorAll('.genre-pill').forEach((button) => {
     button.onclick = () => {
@@ -1030,6 +1036,9 @@ sampleSearchList.addEventListener('click', (event) => {
 
 function renderCatalogPagination(showPages) {
   catalogPagination.classList.toggle('hidden', !showPages || genreFilterLastPage < 2);
+  catalogPageJump.classList.toggle('hidden', !showPages || genreFilterLastPage < 2);
+  catalogPageNumber.max = genreFilterLastPage;
+  catalogPageNumber.placeholder = String(genreFilterPage || 1);
   catalogPaginationFeedback.textContent = showPages && genreFilterLastPage > 1 ? genreFilterError : '';
   if (!showPages || genreFilterLastPage < 2) return;
   const currentPage = genreFilterPage;
@@ -1070,6 +1079,8 @@ function renderCatalog() {
   catalogRenderPending = false;
   syncCustomSelect(catalogPeriodSelect);
   syncCustomSelect(catalogSortSelect);
+  homeSortSelect.value = catalogSortSelect.value === 'samples' ? 'samples' : 'newest';
+  renderSavedSamples();
   const query = catalogSearchInput.value.trim().toLocaleLowerCase();
   const selectedGenre = catalogGenreSelect.value.toLocaleLowerCase();
   const periodDays = Number(catalogPeriodSelect.value) || null;
@@ -1084,7 +1095,10 @@ function renderCatalog() {
       ? 'Os filtros se aplicam aos resultados carregados.'
       : 'Período e ordenação se aplicam à página atual.';
   const catalogSource = isFavoritesView ? favoritePacks : globalSearchMode ? globalSearchPacks : discoveryView ? discoveryPacks : catalogPacks;
+  const recentIds = sidebarSection === 'home' && !globalSearchMode && !genreView
+    ? new Set(homeRecentPacks().map((pack) => String(pack.id))) : new Set();
   filteredCatalogPacks = sortPacks(catalogSource.filter((pack) => {
+    if (recentIds.has(String(pack.id))) return false;
     const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
     const creator = pack.user?.display || pack.user?.username || '';
     const searchText = [pack.title, creator, ...genres].join(' ').toLocaleLowerCase();
@@ -1649,6 +1663,7 @@ function updateCatalogNavigation() {
   const exploreView = !favoritesView && !homeView && !downloadsActive;
   document.body.classList.toggle('downloads-active', downloadsActive);
   downloadsView.classList.toggle('hidden', !downloadsActive);
+  if (!downloadsActive) downloadPreview.pause();
   if (downloadsActive) renderDownloadQueue();
   downloadsNavigationButton.classList.toggle('is-active', downloadsActive);
   if (downloadsActive) downloadsNavigationButton.setAttribute('aria-current', 'page');
@@ -2305,10 +2320,32 @@ async function playSample(index) {
   }
 }
 
+const sampleFilters = new Map();
+let savedSamples = [];
+try {
+  const entries = JSON.parse(localStorage.getItem('wavs-saved-samples') || '[]');
+  if (Array.isArray(entries)) savedSamples = entries.filter((entry) => entry?.key && /^\d+$/.test(entry.packId));
+} catch {}
+const savedSamplesSection = document.querySelector('#saved-samples');
+const savedSamplesList = document.querySelector('#saved-samples-list');
+const sampleKey = (sample, pack) => String(pack.id) + ':' + String(sample.id ?? sample.mp3 ?? sample.title);
+
+function renderSavedSamples() {
+  savedSamplesSection.classList.toggle('hidden', catalogView !== 'favorites' || !savedSamples.length);
+  savedSamplesList.innerHTML = savedSamples.map((sample, index) =>
+    '<li><button type="button" data-open-saved-sample="' + index + '">' + escapeHtml(sample.title) + ' · ' + escapeHtml(sample.packTitle) + '</button></li>').join('');
+}
+
+savedSamplesList.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-open-saved-sample]');
+  const sample = button && savedSamples[Number(button.dataset.openSavedSample)];
+  if (sample) void openPackById(sample.packId, true, true, sample);
+});
+
 function renderSample(sample, pack, index) {
   const details = sampleDetails(sample);
   const detailsMarkup = details.length
-    ? details.map(({ label, value }) => `<span class="sample-detail"><span>${escapeHtml(label)}</span>${escapeHtml(value)}</span>`).join('')
+    ? details.map(({ label, value }) => `<button class="sample-detail" type="button" data-sample-filter="${escapeHtml(label)}" data-value="${escapeHtml(value)}" aria-pressed="${sampleFilters.get(label) === value}"><span>${escapeHtml(label)}</span>${escapeHtml(value)}</button>`).join('')
     : '<span class="sample-meta">BPM, tom e estilo indisponíveis</span>';
   const author = sample.user_display || sample.user_username || pack.user?.display || pack.user?.username || '';
   const cover = coverUrl(pack);
@@ -2318,11 +2355,13 @@ function renderSample(sample, pack, index) {
   const waveform = sample.mp3
      ? `<canvas class="sample-waveform waveform-loading" data-url="${escapeHtml(sample.mp3)}" data-sample-index="${index}" role="slider" aria-label="Posição da prévia da sample" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true" tabindex="-1"></canvas>`
     : '<span class="sample-waveform-empty">Sem prévia</span>';
+  const downloaded = sample.mp3 && downloadedUrls.has(downloadUrlKey(sample.mp3));
+  const saved = savedSamples.some((entry) => entry.key === sampleKey(sample, pack));
   const player = sample.mp3
-    ? `<button class="sample-download" type="button" data-url="${escapeHtml(sample.mp3)}" data-title="${escapeHtml(sample.title)}" data-tempo="${escapeHtml(sample.tempo || '')}" data-author="${escapeHtml(author)}">Baixar MP3</button>`
+    ? `<button class="sample-download" type="button" data-url="${escapeHtml(sample.mp3)}" data-title="${escapeHtml(sample.title)}" data-tempo="${escapeHtml(sample.tempo || '')}" data-author="${escapeHtml(author)}" title="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}" aria-label="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}"><span aria-hidden="true">${downloaded ? '✓' : '↓'}</span><span class="sample-download-label">${downloaded ? 'Baixado' : 'Baixar MP3'}</span></button>`
     : '<span class="sample-meta">Prévia indisponível</span>';
   const isPlaying = index === activeSampleIndex && !bottomPlayerAudio.paused;
-  return `<article class="sample${index === activeSampleIndex ? ' sample-current' : ''}"><button class="sample-play${isPlaying ? ' is-playing' : ''}" type="button" data-sample-index="${index}" aria-label="${isPlaying ? 'Pausar prévia' : 'Reproduzir prévia'}" ${sample.mp3 ? '' : 'disabled'}><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>${coverMarkup}<div class="sample-waveform-wrap">${waveform}</div><div class="sample-content"><div class="sample-title" title="${escapeHtml(sample.title)}">${escapeHtml(sample.title)}</div><div class="sample-details">${detailsMarkup}</div></div>${player}</article>`;
+  return `<article class="sample${index === activeSampleIndex ? ' sample-current' : ''}"><button class="sample-play${isPlaying ? ' is-playing' : ''}" type="button" data-sample-index="${index}" aria-label="${isPlaying ? 'Pausar prévia' : 'Reproduzir prévia'}" ${sample.mp3 ? '' : 'disabled'}><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>${coverMarkup}<div class="sample-waveform-wrap">${waveform}</div><div class="sample-content"><div class="sample-title" title="${escapeHtml(sample.title)}">${escapeHtml(sample.title)}</div><div class="sample-details">${detailsMarkup}</div></div><div class="sample-actions"><button type="button" class="sample-favorite" data-save-sample="${index}" aria-pressed="${saved}" aria-label="Salvar sample" title="Salvar sample">${saved ? '♥' : '♡'}</button>${downloaded ? '<button type="button" class="sample-drag" draggable="true" title="Arrastar MP3 para o FL Studio" aria-label="Arrastar MP3 para o FL Studio">⠿</button>' : ''}${player}</div></article>`;
 }
 
 function renderSamplePage() {
@@ -2336,7 +2375,8 @@ function renderSamplePage() {
   setupSamplePlayers([...sampleList.querySelectorAll('.sample')]);
   sampleList.querySelectorAll('.sample-download').forEach((button) => {
     button.disabled = Boolean(activePackDownload);
-    button.addEventListener('click', () => downloadSample(button));
+    button.addEventListener('click', () => downloadedUrls.has(downloadUrlKey(button.dataset.url))
+      ? openSampleDirectory(button.dataset.url) : downloadSample(button));
   });
   const pageCount = Math.ceil(filteredSamples.length / samplePageSize);
   const pagination = panel.querySelector('#samples-pagination');
@@ -2367,9 +2407,12 @@ function filterPackSamples() {
   sampleList.replaceChildren();
   filteredSamples = currentPack.samples.filter((sample) => {
     const title = String(sample.title || '').toLocaleLowerCase();
-    return !query || title.includes(query);
+    return (!query || title.includes(query))
+      && [...sampleFilters].every(([label, value]) => sampleDetails(sample).some((detail) => detail.label === label && detail.value === value));
   });
-  sampleFilterStatus.textContent = `${filteredSamples.length} de ${currentPack.samples.length} samples`;
+  const filterSummary = [...sampleFilters].map(([label, value]) => label + ' ' + value).join(' · ');
+  panel.querySelector('.sample-clear-filters').classList.toggle('hidden', !filterSummary);
+  sampleFilterStatus.textContent = `${filteredSamples.length} de ${currentPack.samples.length} samples${filterSummary ? ' · ' + filterSummary : ''}`;
   if (filteredSamples.length === 0) {
     sampleList.innerHTML = '<p class="sample-empty">Nenhuma sample combina com esses filtros.</p>';
     panel.querySelector('#samples-pagination').classList.add('hidden');
@@ -2381,6 +2424,7 @@ function filterPackSamples() {
 function renderPack(result) {
   const pack = result.pack;
   currentPack = result;
+  sampleFilters.clear();
   currentSamplePage = 0;
   const cover = coverUrl(pack);
   const creator = pack.user || {};
@@ -2390,7 +2434,7 @@ function renderPack(result) {
   const releaseDate = formatPackDate(pack);
   const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
   const saved = favoritePacks.some((favorite) => String(favorite.id) === String(pack.id));
-  panel.innerHTML = `<div class="pack-navigation"><button id="back-home" class="back-home-button" type="button">← Voltar</button></div><div class="pack-head">${cover ? `<img class="pack-cover" src="${escapeHtml(cover)}" alt="Capa de ${escapeHtml(pack.title)}">` : '<div class="pack-cover"></div>'}<div class="pack-info"><button class="pack-creator" type="button" data-creator-id="${escapeHtml(creator.id ?? '')}" data-creator-username="${escapeHtml(creator.username ?? '')}" data-creator-display="${escapeHtml(creator.display || creator.username || 'Criador WAVS')}">${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</button><h2 class="pack-title">${escapeHtml(pack.title)}</h2><p id="pack-description" class="pack-description">${escapeHtml(descriptionCanExpand ? descriptionExcerpt + '…' : description)}</p>${descriptionCanExpand ? '<button class="pack-description-toggle" type="button" aria-expanded="false" aria-controls="pack-description">Ver mais</button>' : ''}<div class="chips">${genres.map((genre) => `<span class="chip">${escapeHtml(genre)}</span>`).join('')}${pack.is_free ? '<span class="chip">Gratuito</span>' : ''}</div>${releaseDate ? `<p class="pack-release-date">Lançado em ${escapeHtml(releaseDate)}</p>` : ''}<div class="pack-actions"><span class="sample-count">${Number(result.sampleCount || result.samples.length)} samples</span><button class="back-home-button pack-favorite${saved ? ' is-saved' : ''}" type="button" aria-pressed="${saved}">${saved ? '♥ Pack salvo' : '♡ Salvar pack'}</button></div></div></div><div class="samples-head"><span>Samples do pack</span></div><div class="sample-toolbar"><label class="sample-search"><span aria-hidden="true">⌕</span><input id="sample-search" type="search" placeholder="Buscar por nome…" autocomplete="off" aria-label="Buscar samples por nome"></label><span id="sample-filter-status" class="sample-filter-status"></span></div><div class="sample-list"></div><nav id="samples-pagination" class="samples-pagination hidden" aria-label="Paginação das samples"><button id="samples-previous" type="button" aria-label="Página anterior">← Anterior</button><span id="samples-page-status"></span><button id="samples-next" type="button" aria-label="Próxima página">Próxima →</button></nav>`;
+  panel.innerHTML = `<div class="pack-navigation"><button id="back-home" class="back-home-button" type="button">← Voltar</button></div><div class="pack-head">${cover ? `<img class="pack-cover" src="${escapeHtml(cover)}" alt="Capa de ${escapeHtml(pack.title)}">` : '<div class="pack-cover"></div>'}<div class="pack-info"><button class="pack-creator" type="button" data-creator-id="${escapeHtml(creator.id ?? '')}" data-creator-username="${escapeHtml(creator.username ?? '')}" data-creator-display="${escapeHtml(creator.display || creator.username || 'Criador WAVS')}">${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</button><h2 class="pack-title">${escapeHtml(pack.title)}</h2><p id="pack-description" class="pack-description">${escapeHtml(descriptionCanExpand ? descriptionExcerpt + '…' : description)}</p>${descriptionCanExpand ? '<button class="pack-description-toggle" type="button" aria-expanded="false" aria-controls="pack-description">Ver mais</button>' : ''}<div class="chips">${genres.map((genre) => `<span class="chip">${escapeHtml(genre)}</span>`).join('')}${pack.is_free ? '<span class="chip">Gratuito</span>' : ''}</div>${releaseDate ? `<p class="pack-release-date">Lançado em ${escapeHtml(releaseDate)}</p>` : ''}<div class="pack-actions"><span class="sample-count">${Number(result.sampleCount || result.samples.length)} samples</span><button class="back-home-button pack-favorite${saved ? ' is-saved' : ''}" type="button" aria-pressed="${saved}">${saved ? '♥ Pack salvo' : '♡ Salvar pack'}</button></div></div></div><div class="samples-head"><span>Samples do pack</span></div><div class="sample-toolbar"><label class="sample-search"><span aria-hidden="true">⌕</span><input id="sample-search" type="search" placeholder="Buscar por nome…" autocomplete="off" aria-label="Buscar samples por nome"></label><div class="sample-filter-summary"><span id="sample-filter-status" class="sample-filter-status"></span><button type="button" class="clear-filters sample-clear-filters hidden">Limpar filtros</button></div></div><div class="sample-list"></div><nav id="samples-pagination" class="samples-pagination hidden" aria-label="Paginação das samples"><button id="samples-previous" type="button" aria-label="Página anterior">← Anterior</button><span id="samples-page-status"></span><button id="samples-next" type="button" aria-label="Próxima página">Próxima →</button></nav>`;
   panel.classList.remove('hidden');
   const packBackButton = panel.querySelector('#back-home');
   packBackButton.addEventListener('click', returnToHome);
@@ -2426,9 +2470,56 @@ function renderPack(result) {
   sampleSearchInput = panel.querySelector('#sample-search');
   sampleFilterStatus = panel.querySelector('#sample-filter-status');
   sampleSearchInput.addEventListener('input', filterPackSamples);
+  panel.querySelector('.sample-clear-filters').addEventListener('click', () => { sampleFilters.clear(); filterPackSamples(); });
   filterPackSamples();
 }
 
+panel.addEventListener('click', (event) => {
+  const chip = event.target.closest('[data-sample-filter]');
+  if (chip) {
+    const { sampleFilter, value } = chip.dataset;
+    if (sampleFilters.get(sampleFilter) === value) sampleFilters.delete(sampleFilter);
+    else sampleFilters.set(sampleFilter, value);
+    filterPackSamples();
+    return;
+  }
+  const drag = event.target.closest('.sample-drag');
+  if (drag) { void openSampleDirectory(drag.closest('.sample-actions').querySelector('.sample-download').dataset.url); return; }
+  const favorite = event.target.closest('[data-save-sample]');
+  if (!favorite || !currentPack) return;
+  const sample = filteredSamples[Number(favorite.dataset.saveSample)];
+  if (!sample) return;
+  const key = sampleKey(sample, currentPack.pack);
+  const exists = savedSamples.some((entry) => entry.key === key);
+  savedSamples = exists ? savedSamples.filter((entry) => entry.key !== key) : [
+    ...savedSamples, { key, id: sample.id, title: sample.title, mp3: sample.mp3, packId: String(currentPack.pack.id), packTitle: currentPack.pack.title }
+  ];
+  try { localStorage.setItem('wavs-saved-samples', JSON.stringify(savedSamples)); }
+  catch { setStatus('Não foi possível guardar as samples salvas neste computador.'); }
+  favorite.setAttribute('aria-pressed', String(!exists));
+  favorite.textContent = exists ? '♡' : '♥';
+  renderSavedSamples();
+});
+panel.addEventListener('dragstart', (event) => {
+  const handle = event.target.closest('.sample-drag');
+  if (!handle) return;
+  event.preventDefault();
+  const url = handle.closest('.sample-actions').querySelector('.sample-download').dataset.url;
+  window.wavsResolver.dragDownloadedSample(downloadUrlKey(url));
+});
+
+const downloadedUrls = new Set();
+function downloadUrlKey(url) {
+  try { const parsed = new URL(url); parsed.hash = ''; return parsed.href; }
+  catch { return url; }
+}
+async function openSampleDirectory(url) {
+  try {
+    const { error } = await window.wavsResolver.openSampleDirectory(url ? downloadUrlKey(url) : undefined);
+    if (error) setStatus(error);
+  } catch (error) { setStatus(error.message); }
+}
+document.querySelector('#open-sample-directory').addEventListener('click', () => openSampleDirectory());
 const downloadQueueList = document.querySelector('#download-queue-list');
 const downloadQueueEmpty = document.querySelector('#download-queue-empty');
 const downloadQueue = new Map();
@@ -2445,14 +2536,19 @@ function renderDownloadQueue() {
     const message = entry.message ? ' · ' + entry.message : '';
     const retry = entry.state === 'failed' || entry.state === 'cancelled'
       ? '<button class="destination-button" type="button" data-retry-download="' + entry.id + '">Tentar novamente</button>'
-      : '';
-    return '<li class="download-queue-row" data-download-entry="' + entry.id + '"><div><strong>' + escapeHtml(entry.title) + '</strong><span>' + escapeHtml(detail + message) + '</span></div>' + retry + '</li>';
+      : ['completed', 'existing'].includes(entry.state) ? '<button type="button" class="destination-button" data-preview-download="' + entry.id + '">Ouvir prévia</button><button type="button" class="destination-button" data-show-download="' + entry.id + '">Mostrar na pasta</button>' : '';
+    const progress = entry.state === 'active' && entry.total ? '<progress aria-label="Progresso do download" max="' + entry.total + '" value="' + entry.received + '"></progress>' : '';
+    return '<li class="download-queue-row" data-download-entry="' + entry.id + '"><div><strong>' + escapeHtml(entry.title) + '</strong><span>' + escapeHtml(detail + message) + '</span>' + progress + '</div>' + retry + '</li>';
   }).join('');
 }
 
 function finishQueuedDownload(entry, state, message = '') {
   entry.state = state;
   entry.message = message;
+  if (state === 'completed' || state === 'existing') {
+    downloadedUrls.add(entry.key);
+    if (currentPack && panel.querySelector('.sample-list')) renderSamplePage();
+  }
   downloadsByUrl.delete(entry.key);
   const finished = [...downloadQueue.values()].filter((item) => item.state !== 'active');
   for (const old of finished.slice(0, Math.max(0, finished.length - 100))) downloadQueue.delete(old.id);
@@ -2491,7 +2587,20 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
   }
 }
 
+const downloadPreview = document.querySelector('#download-preview');
 downloadQueueList.addEventListener('click', (event) => {
+  const show = event.target.closest('[data-show-download]');
+  const preview = event.target.closest('[data-preview-download]');
+  if (show) { void openSampleDirectory(downloadQueue.get(Number(show.dataset.showDownload))?.key); return; }
+  if (preview) {
+    const entry = downloadQueue.get(Number(preview.dataset.previewDownload));
+    if (!entry) return;
+    stopBottomPlayer();
+    downloadPreview.src = entry.key;
+    downloadPreview.classList.remove('hidden');
+    void downloadPreview.play().catch(() => setStatus('Não consegui reproduzir esta prévia.'));
+    return;
+  }
   const button = event.target.closest('[data-retry-download]');
   if (!button) return;
   const entry = downloadQueue.get(Number(button.dataset.retryDownload));
@@ -2880,16 +2989,28 @@ document.body.addEventListener('wheel', (event) => {
 appShell.addEventListener('scrollend', () => {
   if (catalogRenderPending && appShell.scrollTop <= 2 && canShowCatalogRefreshStatus()) renderCatalog();
 }, { passive: true });
-catalogPagination.addEventListener('click', async (event) => {
+catalogPagination.addEventListener('click', (event) => {
   const button = event.target.closest('[data-catalog-page]');
-  if (!button || genreFilterLoading || genreFilterId !== 'all' || globalSearchMode) return;
-  const page = Number(button.dataset.catalogPage);
+  if (button) void goToCatalogPage(Number(button.dataset.catalogPage));
+});
+catalogPageJump.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (await goToCatalogPage(catalogPageNumber.valueAsNumber)) catalogPageNumber.value = '';
+});
+homeSortSelect.addEventListener('change', () => {
+  catalogSortSelect.value = homeSortSelect.value;
+  renderCatalog();
+});
+
+async function goToCatalogPage(page) {
+  if (!Number.isInteger(page) || genreFilterLoading || genreFilterId !== 'all' || globalSearchMode) return false;
   if (page < 1 || page > genreFilterLastPage || page === genreFilterPage) return;
   if (!await loadDiscoveryPacks('all', 'Todos os packs', page, false, true)) return;
   const results = catalogList.closest('.catalog-results');
   appShell.scrollTop += results.getBoundingClientRect().top - appShell.getBoundingClientRect().top - 16;
   catalogStatus.focus({ preventScroll: true });
-});
+  return true;
+}
 
 catalogMoreButton.addEventListener('click', () => {
   if (globalSearchMode && globalSearchPage < globalSearchLastPage) {
@@ -3007,10 +3128,24 @@ bottomPlayerWaveform.addEventListener('keydown', (event) => {
   updateBottomPlayer();
 });
 window.addEventListener('keydown', (event) => {
-  if (!bottomPlayerAudio.src || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (appLayout.inert || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const target = event.target;
   if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, button, a'))) return;
-  if (target === bottomPlayerWaveform || target.matches('.sample-waveform')) return;
+  if (target === bottomPlayerWaveform || target.matches?.('.sample-waveform, audio')) return;
+  if (currentPack && !creatorProfile && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const direction = event.key === 'ArrowLeft' ? -1 : 1;
+    const index = activeSampleIndex < 0 && direction > 0
+      ? filteredSamples.findIndex((sample) => sample.mp3) : findAdjacentPlayableSample(direction);
+    if (index >= 0) { event.preventDefault(); void playSample(index); }
+    return;
+  }
+  if (!bottomPlayerAudio.src) {
+    if (event.code === 'Space' && currentPack && !creatorProfile) {
+      const index = filteredSamples.findIndex((sample) => sample.mp3);
+      if (index >= 0) { event.preventDefault(); void playSample(index); }
+    }
+    return;
+  }
   if (event.code === 'Space') {
     event.preventDefault();
     if (bottomPlayerAudio.paused) bottomPlayerAudio.play().catch((error) => setDownloadStatus(error.message || 'Não foi possível reproduzir esta prévia.'));
@@ -3064,12 +3199,35 @@ cancelDownloadButton.addEventListener('click', async () => {
     cancelDownloadButton.disabled = false;
   }
 });
+window.wavsResolver.loadCatalogGenres().then((genres) => {
+  catalogGenres = Array.isArray(genres) ? genres : [];
+  updateCatalogGenreOptions();
+  renderHomeHighlights();
+}).catch(() => {});
+window.wavsResolver.getDownloadedSamples().then((entries) => {
+  for (const { url, title } of [...entries].reverse()) {
+    downloadedUrls.add(url);
+    if ([...downloadQueue.values()].some((entry) => entry.key === url)) continue;
+    const id = ++nextDownloadQueueId;
+    downloadQueue.set(id, { id, key: url, title, state: 'completed' });
+  }
+  renderDownloadQueue();
+  if (currentPack && panel.querySelector('.sample-list')) renderSamplePage();
+}).catch(() => {});
+
 window.wavsResolver.onDownloadProgress((data) => {
   const entry = downloadsByUrl.get(data.downloadId);
   if (entry && (entry.received !== data.received || entry.total !== data.total)) {
     entry.received = data.received;
     entry.total = data.total;
     const status = downloadQueueList.querySelector('[data-download-entry="' + entry.id + '"] span');
+    if (status && entry.total) {
+      const row = status.closest('.download-queue-row');
+      let progress = row.querySelector('progress');
+      if (!progress) { progress = document.createElement('progress'); progress.setAttribute('aria-label', 'Progresso do download'); status.after(progress); }
+      progress.max = entry.total;
+      progress.value = entry.received;
+    }
     if (status && entry.total) status.textContent = 'Baixando · ' + Math.floor(100 * entry.received / entry.total) + '%';
   }
   updateDownloadStatus(data);

@@ -21,7 +21,7 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   };
   const element = { classList: { toggle() {}, remove() {} }, dataset: {} };
   const messages = [];
-  const player = section('renderer.js', 'async function playSample(', 'function renderSample(');
+  const player = section('renderer.js', 'async function playSample(', 'const sampleFilters');
   await vm.runInNewContext(player + '\nplaySample(0)', {
     filteredSamples: [{ mp3: audio.src }],
     currentPack: { pack: {} },
@@ -239,6 +239,7 @@ test('um MP3 redirecionado termina com o identificador solicitado', () => {
     pathReservationKey: (name) => name,
     reservedPaths: new Set(),
     clearDownloadRequest: (url) => requestedDownloads.delete(url),
+    rememberDownloadedSample() {},
     mainWindow: { isDestroyed: () => false, webContents: { send: (...event) => sent.push(event) } }
   });
   let prevented = false;
@@ -275,4 +276,23 @@ test('uma prévia já em download não dispara uma confirmação de conclusão',
   });
   assert.deepEqual(messages, ['Esta prévia já está sendo baixada.']);
   assert.equal(button.disabled, false);
+});
+
+test('o arraste nativo usa somente o caminho de um MP3 registrado', () => {
+  const allowedUrl = 'https://cdn.wavs.com/sample.mp3';
+  const file = path.join('samples', 'sample.mp3');
+  let drag;
+  let callback;
+  const dragHandler = section('main.cjs', "ipcMain.on('drag-downloaded-sample'", "ipcMain.handle('get-sample-download-directory'");
+  vm.runInNewContext(dragHandler, {
+    ipcMain: { on: (_channel, handler) => { callback = handler; } },
+    downloadedSamplePath: (url) => url === allowedUrl ? file : '',
+    getAppWindowIconPath: () => 'wavs.png'
+  });
+  const event = { sender: { startDrag: (data) => { drag = data; } } };
+  callback(event, 'arbitrary-file.mp3');
+  assert.equal(drag, undefined);
+  callback(event, allowedUrl);
+  assert.equal(drag.file, file);
+  assert.equal(drag.icon, 'wavs.png');
 });

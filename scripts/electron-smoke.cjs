@@ -26,7 +26,7 @@ async function checkApp() {
   }
 
   const fixed = {
-    'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
+    'load-catalog-genres': [], 'get-downloaded-samples': [], 'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
     'get-sample-download-directory': 'C:/Samples',
     'choose-sample-download-directory': { path: 'C:/Nova pasta', cancelled: false },
     'acknowledge-app-update': { ok: true }

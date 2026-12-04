@@ -37,10 +37,10 @@
     <section id="pack-panel" class="pack-panel hidden"></section>
     <section id="downloads-view" class="downloads-view hidden" aria-labelledby="downloads-title">
       <h1 id="downloads-title">Downloads</h1>
-      <div class="download-destination"><div><span class="destination-label">Pasta das samples</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div>
+      <div class="download-destination"><div><span class="destination-label">Pasta das samples</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><div class="download-folder-actions"><button id="open-sample-directory" class="destination-button" type="button">Abrir pasta</button><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div><p class="download-format-note">O WAVS disponibiliza as prévias para download em MP3.</p></div>
       <section class="download-queue" aria-labelledby="download-queue-title">
-        <h2 id="download-queue-title">Fila de downloads</h2>
-        <p id="download-queue-empty">Os downloads desta sessão aparecem aqui.</p>
+        <h2 id="download-queue-title">Meus Downloads</h2><audio id="download-preview" class="hidden" controls aria-label="Prévia do download"></audio>
+        <p id="download-queue-empty">↓ Nenhum download ainda. As prévias que você baixar aparecem aqui.</p>
         <ul id="download-queue-list"></ul>
       </section>
     </section>
@@ -60,6 +60,7 @@
           <p id="catalog-filter-scope" class="catalog-filter-scope">Período e ordenação se aplicam à página atual.</p>
           <div class="catalog-active-filters"><div id="active-filter-list" class="active-filter-list" aria-live="polite"></div><button id="clear-catalog-filters" class="clear-filters hidden" type="button">Limpar filtros</button></div>
         </div>
+        <div class="home-order"><label for="home-sort">Ordenar Todos os Packs</label><select id="home-sort"><option value="newest">Mais recentes</option><option value="samples">Mais samples</option></select></div>
         <div id="recent-genres" class="recent-genres" aria-label="Filtrar por gênero"></div>
         <section id="recent-shelf" class="recent-shelf hidden" aria-labelledby="recent-title">
           <div class="shelf-heading"><div><h2 id="recent-title">Últimos lançamentos</h2></div><div class="shelf-controls"><button id="recent-previous" class="shelf-arrow" type="button" aria-label="Packs anteriores">←</button><button id="recent-next" class="shelf-arrow" type="button" aria-label="Próximos packs">→</button></div></div>
@@ -69,10 +70,12 @@
           <h2 class="home-catalog-title">Todos os Packs</h2>
           <p id="catalog-status" class="catalog-status" tabindex="-1" aria-live="polite">Carregando packs novos…</p>
           <section id="sample-search-results" class="sample-search-results hidden" aria-labelledby="sample-search-heading"><h2 id="sample-search-heading">Samples encontradas</h2><div id="sample-search-list" class="sample-search-list"></div></section>
+          <section id="saved-samples" class="hidden" aria-labelledby="saved-samples-title"><h2 id="saved-samples-title">Samples salvas</h2><ul id="saved-samples-list"></ul></section>
           <div id="catalog-list" class="catalog-list"></div>
           <p id="catalog-empty" class="catalog-empty hidden">Nenhum pack encontrado. Tente mudar os filtros.</p>
           <p id="catalog-pagination-feedback" class="catalog-pagination-feedback" role="status"></p>
           <nav id="catalog-pagination" class="catalog-pagination hidden" aria-label="Páginas de Todos os Packs"></nav>
+          <form id="catalog-page-jump" class="catalog-page-jump hidden"><label for="catalog-page-number">Ir para a página</label><input id="catalog-page-number" type="number" inputmode="numeric" min="1" required><button type="submit">Ir</button></form>
           <button id="catalog-more" class="catalog-more hidden" type="button">Mostrar mais packs</button>
         </div>
       </div>
