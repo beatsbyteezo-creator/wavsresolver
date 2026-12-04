@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 app.setName('WavsResolver');
-const windowsAppUserModelId = 'com.nyoandwhite.wavsresolver';
+const installedAppUserModelId = 'com.nyoandwhite.wavsresolver';
+const windowsAppUserModelId = app.isPackaged ? installedAppUserModelId : installedAppUserModelId + '.dev';
 if (process.platform === 'win32') app.setAppUserModelId(windowsAppUserModelId);
 
 let downloadDirectory;
@@ -37,12 +38,12 @@ function getAppIconPath() {
 }
 
 function getAppWindowIconPath() {
-  return path.join(app.isPackaged ? process.resourcesPath : __dirname, 'wavs.png');
+  return path.join(__dirname, 'wavs.png');
 }
 
 function getAppIcon() {
   const icon = nativeImage.createFromPath(getAppWindowIconPath());
-  if (icon.isEmpty()) throw new Error(`Não foi possível carregar o ícone do app: ${getAppIconPath()}`);
+  if (icon.isEmpty()) throw new Error(`Não foi possível carregar o ícone do app: ${getAppWindowIconPath()}`);
   return icon;
 }
 
@@ -97,15 +98,37 @@ function isTemporaryPath(target) {
   return relativePath === '' || (!relativePath.startsWith(`..${path.sep}`) && relativePath !== '..' && !path.isAbsolute(relativePath));
 }
 
-function registerWindowsNotificationShortcut() {
-  if (process.platform !== 'win32') return;
+function getWindowsLaunchDetails() {
   const portableExecutable = process.env.PORTABLE_EXECUTABLE_FILE;
   const developmentLaunch = !app.isPackaged && !portableExecutable;
   const target = portableExecutable || process.execPath;
+  return {
+    target,
+    args: developmentLaunch ? `"${app.getAppPath()}"` : '',
+    icon: developmentLaunch ? getAppIconPath() : target
+  };
+}
+
+function archiveLegacyElectronShortcut(shortcutDirectory, iconDirectory) {
+  const legacyPath = path.join(shortcutDirectory, 'Electron.lnk');
+  if (!fs.existsSync(legacyPath)) return;
+  const shortcut = shell.readShortcutLink(legacyPath);
+  // Only migrate the stale development shortcut that competes with the installed app.
+  if (shortcut.appUserModelId !== installedAppUserModelId ||
+      path.basename(shortcut.target).toLowerCase() !== 'electron.exe' || shortcut.args) return;
+  const backup = fs.mkdtempSync(path.join(iconDirectory, 'legacy-shortcut-'));
+  fs.copyFileSync(legacyPath, path.join(backup, 'Electron.lnk'), fs.constants.COPYFILE_EXCL);
+  fs.unlinkSync(legacyPath);
+}
+
+function registerWindowsNotificationShortcut() {
+  if (process.platform !== 'win32') return;
+  const { target, args, icon } = getWindowsLaunchDetails();
   const iconDirectory = path.join(app.getPath('userData'), 'icons');
   const notificationIconPath = path.join(iconDirectory, 'wavs.png');
   const shortcutDirectory = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
-  const shortcutPath = path.join(shortcutDirectory, 'WavsResolver.lnk');
+  const shortcutName = app.isPackaged ? 'WavsResolver' : 'WavsResolver (dev)';
+  const shortcutPath = path.join(shortcutDirectory, shortcutName + '.lnk');
   fs.mkdirSync(iconDirectory, { recursive: true });
   const notificationIcon = getAppIcon().resize({ width: 44, height: 44 });
   if (notificationIcon.isEmpty()) throw new Error('Não foi possível gerar o ícone das notificações do WavsResolver.');
@@ -119,14 +142,15 @@ function registerWindowsNotificationShortcut() {
   fs.mkdirSync(shortcutDirectory, { recursive: true });
   const shortcutCreated = shell.writeShortcutLink(shortcutPath, 'create', {
     target,
-    args: developmentLaunch ? app.getAppPath() : '',
+    args,
     cwd: path.dirname(target),
     description: 'WavsResolver',
-    icon: getAppIconPath(),
+    icon,
     iconIndex: 0,
     appUserModelId: windowsAppUserModelId
   });
   if (!shortcutCreated) throw new Error('O Windows não conseguiu registrar o atalho de notificações do WavsResolver.');
+  if (app.isPackaged) archiveLegacyElectronShortcut(shortcutDirectory, iconDirectory);
 }
 
 function getPackId(value) {
@@ -322,14 +346,21 @@ function getTitleBarStyle(theme) {
 }
 
 function createWindow() {
-  const appIcon = getAppIcon();
   mainWindow = new BrowserWindow({
-    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#f2eff6' : '#192630', title: 'WavsResolver', autoHideMenuBar: true,
-    icon: getAppWindowIconPath(),
+    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#f2eff6' : '#192630', title: 'WavsResolver', autoHideMenuBar: true, show: false,
+    icon: getAppIcon(),
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: getTitleBarStyle(appSettings.theme) } : {}),
     webPreferences: { partition: 'persist:wavs-personal', preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }
   });
-  mainWindow.setIcon(appIcon);
+  if (process.platform === 'win32') {
+    const { target, args, icon } = getWindowsLaunchDetails();
+    mainWindow.setAppDetails({
+      appId: windowsAppUserModelId,
+      appIconPath: icon,
+      relaunchCommand: [`"${target}"`, args].filter(Boolean).join(' '),
+      relaunchDisplayName: app.getName()
+    });
+  }
   mainWindow.maximize();
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(__dirname, 'index.html'));

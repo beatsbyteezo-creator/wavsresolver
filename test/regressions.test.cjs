@@ -296,3 +296,36 @@ test('o arraste nativo usa somente o caminho de um MP3 registrado', () => {
   assert.equal(drag.file, file);
   assert.equal(drag.icon, 'wavs.png');
 });
+
+test('migra apenas o atalho antigo do Electron que disputa a identidade instalada', () => {
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wavs-shortcut-test-'));
+  try {
+    const legacyPath = path.join(root, 'Electron.lnk');
+    const appId = 'com.nyoandwhite.wavsresolver';
+    const shortcut = { appUserModelId: appId + '.dev', target: 'C:/dev/electron.exe', args: '' };
+    fs.writeFileSync(legacyPath, 'legacy shortcut');
+    const migrate = vm.runInNewContext(
+      section('main.cjs', 'function archiveLegacyElectronShortcut(', 'function registerWindowsNotificationShortcut(') +
+      '\narchiveLegacyElectronShortcut',
+      { fs, path, installedAppUserModelId: appId, shell: { readShortcutLink: () => shortcut } }
+    );
+    migrate(root, root);
+    shortcut.appUserModelId = appId;
+    shortcut.args = '"C:/another-app"';
+    migrate(root, root);
+    shortcut.args = '';
+    shortcut.target = 'C:/another-app/AnotherApp.exe';
+    migrate(root, root);
+    assert.deepEqual(fs.readdirSync(root), ['Electron.lnk']);
+
+    shortcut.target = 'C:/dev/ELECTRON.EXE';
+    migrate(root, root);
+    migrate(root, root);
+    const [backup] = fs.readdirSync(root);
+    assert.match(backup, /^legacy-shortcut-/);
+    assert.equal(fs.readFileSync(path.join(root, backup, 'Electron.lnk'), 'utf8'), 'legacy shortcut');
+    assert.equal(fs.existsSync(legacyPath), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

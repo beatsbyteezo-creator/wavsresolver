@@ -29,7 +29,7 @@ h1, h2, h3, h4, .brand, .sidebar-brand, .catalog-pack-title {
 .back-button:not(:disabled):hover { border-color: #a78bfa88; color: #fff; background: #a78bfa20; }
 .back-button:disabled { cursor: default; opacity: .35; }
 .brand { display: flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; font-size: 17px; font-weight: 750; letter-spacing: -.5px; }
-.brand-mark { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color: #111316; background: var(--accent-gradient); font-weight: 900; }
+.brand-mark { width: 32px; height: 32px; display: block; flex: none; border-radius: 10px; object-fit: cover; }
 .brand-light { color: #c7c9c5; font-weight: 500; }
 .topbar-destination { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 10px; border: 1px solid #ffffff1b; border-radius: 10px; background: #141619cc; }
 .topbar-destination > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -3283,7 +3283,7 @@ body[data-theme="light"].pack-view-active .sample:hover { background-color: #245
 .catalog-skeleton-cover, .catalog-skeleton-lines span { animation: none; }
 .catalog-card.is-hovered .catalog-media-shell::after { animation: none; opacity: 0; }
 .catalog-card.home-reveal-pending { transform: translateY(5px); transition: opacity 150ms ease-out, transform 150ms ease-out; }
-.app-update-brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #d9ccff; color: #291344; font-weight: 900; }
+.app-update-brand-mark { display: block; flex: none; width: 28px; height: 28px; border-radius: 8px; }
 @keyframes update-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes update-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 760px) {
@@ -3314,7 +3314,7 @@ body.pack-view-active .pack-actions { margin-top: 18px; }
   -webkit-app-region: drag;
   user-select: none;
 }
-.window-title-mark { display: grid; place-items: center; flex: 0 0 18px; height: 18px; border-radius: 5px; color: #27183e; background: #d1b9fd; font-size: 11px; font-weight: 900; }
+.window-title-mark { display: block; flex: none; width: 18px; height: 18px; border-radius: 5px; }
 body[data-theme="light"] .window-titlebar { color: #252032; }
 .app-layout { height: calc(100dvh - env(titlebar-area-height, 0px)); }
 body.player-active .app-layout { height: calc(100dvh - env(titlebar-area-height, 0px) - var(--player-dock-reserved-height)); }

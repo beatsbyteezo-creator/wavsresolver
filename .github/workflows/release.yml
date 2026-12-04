@@ -7,14 +7,15 @@ on:
         description: "Versão desta publicação"
         required: true
         type: string
-        default: "1.2.18"
+        default: "1.2.29"
       release_notes:
         description: "Notas que aparecerão no card de atualização"
         required: true
         type: string
         default: |
           ## Novidades
-          - Novo botão de pausa circular e ajustes na nitidez dos títulos do catálogo.
+          - Logo WAVS na interface, no aviso de atualização e no ícone do Windows.
+          - Correção do conflito com o atalho antigo do Electron na barra de tarefas.
 
 permissions:
   contents: write
@@ -56,14 +57,18 @@ jobs:
 
       - name: Verificar arquivos do app empacotado
         run: |
-          node -e "const asar=require('@electron/asar'); const files=asar.listPackage('release/build/win-unpacked/resources/app.asar', {}).map(path=>path.replace(/^[\\/]+/, '').split(String.fromCharCode(92)).join('/')); const required=['node_modules/electron-updater/package.json','main.cjs']; const missing=required.filter(path=>!files.includes(path)); if(missing.length) throw new Error('Arquivos ausentes no app.asar: '+missing.join(', ')); console.log('Arquivos verificados no app.asar: '+required.join(', '));"
+          node -e "const asar=require('@electron/asar'); const files=asar.listPackage('release/build/win-unpacked/resources/app.asar', {}).map(path=>path.replace(/^[\\/]+/, '').split(String.fromCharCode(92)).join('/')); const required=['node_modules/electron-updater/package.json','main.cjs','wavs.png']; const missing=required.filter(path=>!files.includes(path)); if(missing.length) throw new Error('Arquivos ausentes no app.asar: '+missing.join(', ')); console.log('Arquivos verificados no app.asar: '+required.join(', '));"
           if (!(Test-Path 'release/build/win-unpacked/resources/wavs.ico')) { throw "wavs.ico ausente no pacote." }
-          if (!(Test-Path 'release/build/win-unpacked/resources/wavs.png')) { throw "wavs.png ausente; o ícone da janela não estará disponível." }
           $updateConfigPath = 'release/build/win-unpacked/resources/app-update.yml'
           if (!(Test-Path $updateConfigPath)) { throw "app-update.yml ausente; o instalador nao podera verificar atualizacoes." }
           $updateConfig = Get-Content $updateConfigPath -Raw
           if ($updateConfig -notmatch 'provider:\s*github' -or $updateConfig -notmatch 'owner:\s*beatsbyteezo-creator' -or $updateConfig -notmatch 'repo:\s*wavsresolver') { throw "app-update.yml nao aponta para a release publica esperada." }
           Write-Output "Configuracao do atualizador verificada: $updateConfigPath"
+
+      - name: Testar a interface e os ícones empacotados no Electron
+        run: |
+          $env:WAVS_SMOKE_APP = (Resolve-Path 'release/build/win-unpacked/resources/app.asar').Path
+          npx --no-install electron scripts/electron-smoke.cjs
 
       - name: Criar rascunho e anexar arquivos
         run: |

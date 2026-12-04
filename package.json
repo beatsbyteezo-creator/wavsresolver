@@ -6,7 +6,7 @@
     "type": "git",
     "url": "https://github.com/beatsbyteezo-creator/wavsresolver.git"
   },
-  "version": "1.2.18",
+  "version": "1.2.29",
   "private": true,
   "description": "App pessoal para explorar e baixar samples pelo WAVS oficial.",
   "main": "main.cjs",
@@ -41,10 +41,6 @@
       {
         "from": "wavs.ico",
         "to": "wavs.ico"
-      },
-      {
-        "from": "wavs.png",
-        "to": "wavs.png"
       }
     ],
     "artifactName": "WavsResolver-${version}-Windows-${arch}.${ext}",

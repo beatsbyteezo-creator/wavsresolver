@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeImage } = require('electron');
 
-const root = path.resolve(__dirname, '..');
+const root = process.env.WAVS_SMOKE_APP || path.resolve(__dirname, '..');
 const creator = { id: '3', username: 'creator', display: 'Criador' };
 const sampleUrl = 'https://cdn.wavs.com/sample.mp3';
 const pack = (id) => ({ id: String(id), title: 'Pack ' + id, released_at: 'just now', genres: ['R&B'], user: creator });
@@ -80,6 +80,13 @@ async function checkApp() {
   });
   win.webContents.session.webRequest.onBeforeRequest({ urls: [sampleUrl] }, (_details, done) => done({ cancel: true }));
   await win.loadFile(path.join(root, 'index.html'));
+  assert.equal(nativeImage.createFromPath(path.join(root, 'wavs.png')).isEmpty(), false);
+  const logos = await run(`(async () => {
+    const logos = [...document.querySelectorAll('.window-title-mark, .brand-mark, .app-update-brand-mark')];
+    await Promise.all(logos.map(logo => logo.decode()));
+    return logos.map(logo => [logo.getAttribute('src'), logo.naturalWidth]);
+  })()`);
+  assert.deepEqual(logos, Array.from({ length: 4 }, () => ['wavs.png', 256]));
 
   win.webContents.send('app-update-status', { state: 'available', version: '1.2.25', releaseNotes: 'Notas de teste' });
   await until("!appUpdateOverlay.classList.contains('hidden') && appLayout.inert");
