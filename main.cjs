@@ -1015,7 +1015,9 @@ ipcMain.handle('open-sample-directory', async (_event, url) => {
 });
 ipcMain.on('drag-downloaded-sample', (event, url) => {
   const filePath = downloadedSamplePath(url);
-  if (filePath) event.sender.startDrag({ file: filePath, icon: getAppWindowIconPath() });
+  if (!filePath) return;
+  const icon = getAppIcon().resize({ width: 28, height: 28 });
+  event.sender.startDrag({ file: filePath, icon });
 });
 
 ipcMain.handle('get-sample-download-directory', () => sampleDownloadDirectory);

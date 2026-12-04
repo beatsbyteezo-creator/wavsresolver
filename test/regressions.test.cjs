@@ -282,20 +282,27 @@ test('uma prévia já em download não dispara uma confirmação de conclusão',
 test('o arraste nativo usa somente o caminho de um MP3 registrado', () => {
   const allowedUrl = 'https://cdn.wavs.com/sample.mp3';
   const file = path.join('samples', 'sample.mp3');
+  const dragIcon = {};
   let drag;
   let callback;
   const dragHandler = section('main.cjs', "ipcMain.on('drag-downloaded-sample'", "ipcMain.handle('get-sample-download-directory'");
   vm.runInNewContext(dragHandler, {
     ipcMain: { on: (_channel, handler) => { callback = handler; } },
     downloadedSamplePath: (url) => url === allowedUrl ? file : '',
-    getAppWindowIconPath: () => 'wavs.png'
+    getAppIcon: () => ({
+      resize: ({ width, height }) => {
+        assert.equal(width, 28);
+        assert.equal(height, 28);
+        return dragIcon;
+      }
+    })
   });
   const event = { sender: { startDrag: (data) => { drag = data; } } };
   callback(event, 'arbitrary-file.mp3');
   assert.equal(drag, undefined);
   callback(event, allowedUrl);
   assert.equal(drag.file, file);
-  assert.equal(drag.icon, 'wavs.png');
+  assert.equal(drag.icon, dragIcon);
 });
 
 test('migra apenas o atalho antigo do Electron que disputa a identidade instalada', () => {
