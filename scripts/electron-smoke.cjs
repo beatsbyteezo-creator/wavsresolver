@@ -87,6 +87,11 @@ async function checkApp() {
     return logos.map(logo => [logo.getAttribute('src'), logo.naturalWidth]);
   })()`);
   assert.deepEqual(logos, Array.from({ length: 4 }, () => ['wavs.png', 256]));
+  await until("catalogPacks[0]?.id === '1' && discoveryPacks[0]?.id === '1' && !catalogRefreshInFlight && !genreFilterLoading");
+  if (process.env.WAVS_SMOKE_APP) {
+    console.log('Electron: as imagens e o catálogo inicial carregaram do app.asar.');
+    return;
+  }
 
   win.webContents.send('app-update-status', { state: 'available', version: '1.2.25', releaseNotes: 'Notas de teste' });
   await until("!appUpdateOverlay.classList.contains('hidden') && appLayout.inert");
