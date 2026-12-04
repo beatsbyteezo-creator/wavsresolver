@@ -38,6 +38,9 @@ jobs:
       - name: Executar testes
         run: npm test
 
+      - name: Testar navegacao e atualizacao no Electron
+        run: npx --no-install electron scripts/electron-smoke.cjs
+
       - name: Definir a versao desta release
         run: |
           $releaseVersion = $env:RELEASE_VERSION.Trim() -replace '^v', ''

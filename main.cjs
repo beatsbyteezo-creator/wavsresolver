@@ -56,7 +56,7 @@ function registerDownloadRequest(url, request) {
       mainWindow.webContents.send('download-finished', {
         downloadId: url,
         filename: record.filename || 'prévia WAVS',
-        state: 'não iniciado'
+        state: record.cancelled ? 'cancelled' : 'interrupted'
       });
     }
   }, 30_000);
@@ -958,13 +958,16 @@ app.whenReady().then(() => {
     if (error.code !== 'ENOENT') console.error('Não foi possível carregar a pasta de samples salva:', error);
   }
   fs.mkdirSync(downloadDirectory, { recursive: true });
-  wavsSession.on('will-download', (_event, item) => {
-    const itemUrl = item.getURL();
+  wavsSession.on('will-download', (event, item) => {
+    const itemUrl = item.getURLChain().find((url) => requestedDownloads.has(url));
     const request = requestedDownloads.get(itemUrl);
-    if (request) clearTimeout(request.timeout);
+    if (!request || activeDownloads.has(itemUrl)) {
+      event.preventDefault();
+      return;
+    }
+    clearTimeout(request.timeout);
     activeDownloads.set(itemUrl, item);
-    const targetDirectory = request?.directory || downloadDirectory;
-    const destination = uniqueDownloadPath(request?.filename || item.getFilename(), targetDirectory);
+    const destination = uniqueDownloadPath(request.filename, request.directory);
     item.setSavePath(destination);
     item.on('updated', (_event, state) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-progress', { downloadId: itemUrl, filename: path.basename(destination), received: item.getReceivedBytes(), total: item.getTotalBytes(), state });

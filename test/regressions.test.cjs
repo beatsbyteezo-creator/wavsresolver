@@ -218,3 +218,61 @@ test('ocultar a janela suspende o desenho do player e mantém a prévia tocando'
   document.handleVisibility();
   assert.equal(context.playerAnimationFrame, 8);
 });
+
+test('um MP3 redirecionado termina com o identificador solicitado', () => {
+  const requestedUrl = 'https://cdn.wavs.com/original.mp3';
+  const redirectedUrl = 'https://cdn.wavs.com/final.mp3';
+  const request = { filename: 'sample.mp3', directory: '/samples' };
+  const requestedDownloads = new Map([[requestedUrl, request]]);
+  const activeDownloads = new Map();
+  const sent = [];
+  const callbacks = {};
+  const downloadHandler = section('main.cjs', "  wavsSession.on('will-download'", '  Menu.setApplicationMenu(');
+  let handle;
+  vm.runInNewContext(downloadHandler, {
+    wavsSession: { on: (_name, callback) => { handle = callback; } },
+    requestedDownloads,
+    activeDownloads,
+    clearTimeout() {},
+    uniqueDownloadPath: (name, directory) => path.join(directory, name),
+    path,
+    pathReservationKey: (name) => name,
+    reservedPaths: new Set(),
+    clearDownloadRequest: (url) => requestedDownloads.delete(url),
+    mainWindow: { isDestroyed: () => false, webContents: { send: (...event) => sent.push(event) } }
+  });
+  let prevented = false;
+  const event = { preventDefault() { prevented = true; } };
+  const item = {
+    getURLChain: () => [requestedUrl, redirectedUrl],
+    setSavePath: (destination) => assert.equal(destination, path.join(request.directory, request.filename)),
+    on() {},
+    once: (name, callback) => { callbacks[name] = callback; }
+  };
+  handle(event, item);
+  assert.equal(prevented, false);
+  assert.equal(activeDownloads.get(requestedUrl), item);
+  callbacks.done({}, 'completed');
+  assert.equal(sent[0][1].downloadId, requestedUrl);
+  assert.equal(activeDownloads.size, 0);
+  assert.equal(requestedDownloads.size, 0);
+  handle(event, item);
+  assert.equal(prevented, true);
+});
+
+test('uma prévia já em download não dispara uma confirmação de conclusão', async () => {
+  const messages = [];
+  const button = { dataset: { url: 'https://cdn.wavs.com/sample.mp3' }, closest: () => null };
+  const download = section('renderer.js', 'async function downloadSample(', 'function waitForPackDownload(');
+  await vm.runInNewContext(download + '\n downloadSample(button)', {
+    button,
+    activePackDownload: null,
+    bottomPlayerCover: { src: '' },
+    setStatus: (message) => messages.push(message),
+    setDownloadStatus: () => assert.fail('O download ainda está em andamento'),
+    playNotificationBubble: () => assert.fail('O download ainda está em andamento'),
+    requestQueuedDownload: async () => ({ status: 'already-exists', alreadyInProgress: true })
+  });
+  assert.deepEqual(messages, ['Esta prévia já está sendo baixada.']);
+  assert.equal(button.disabled, false);
+});

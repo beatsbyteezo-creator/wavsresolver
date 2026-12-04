@@ -38,6 +38,11 @@
     <section id="downloads-view" class="downloads-view hidden" aria-labelledby="downloads-title">
       <h1 id="downloads-title">Downloads</h1>
       <div class="download-destination"><div><span class="destination-label">Pasta das samples</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div>
+      <section class="download-queue" aria-labelledby="download-queue-title">
+        <h2 id="download-queue-title">Fila de downloads</h2>
+        <p id="download-queue-empty">Os downloads desta sessão aparecem aqui.</p>
+        <ul id="download-queue-list"></ul>
+      </section>
     </section>
     <section id="top" class="catalog-section" aria-labelledby="catalog-title">
       <div id="packs-view">
@@ -49,9 +54,10 @@
             <div id="creator-search-suggestions" class="creator-search-suggestions hidden" role="listbox" aria-label="Sugestões de criadores"></div>
           </div>
           <div class="catalog-toolbar"><select id="catalog-genre" class="hidden" tabindex="-1" aria-hidden="true"><option value="">Todos os gêneros</option></select>
-            <div class="filter-field"><span>PERÍODO</span><select id="catalog-period" aria-label="Filtrar por período"><option value="">Qualquer data</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="365">Último ano</option></select></div>
-            <div class="filter-field catalog-sort-field"><span>ORDENAR</span><select id="catalog-sort" aria-label="Ordenar packs"><option value="newest">Mais recentes</option><option value="oldest">Mais antigos</option><option value="title">Nome (A-Z)</option><option value="samples">Mais samples</option></select></div>
+            <div class="filter-field"><span>PERÍODO</span><select id="catalog-period" aria-label="Filtrar por período" aria-describedby="catalog-filter-scope"><option value="">Qualquer data</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="365">Último ano</option></select></div>
+            <div class="filter-field catalog-sort-field"><span>ORDENAR</span><select id="catalog-sort" aria-label="Ordenar packs" aria-describedby="catalog-filter-scope"><option value="newest">Mais recentes</option><option value="oldest">Mais antigos</option><option value="title">Nome (A-Z)</option><option value="samples">Mais samples</option></select></div>
           </div>
+          <p id="catalog-filter-scope" class="catalog-filter-scope">Período e ordenação se aplicam à página atual.</p>
           <div class="catalog-active-filters"><div id="active-filter-list" class="active-filter-list" aria-live="polite"></div><button id="clear-catalog-filters" class="clear-filters hidden" type="button">Limpar filtros</button></div>
         </div>
         <div id="recent-genres" class="recent-genres" aria-label="Filtrar por gênero"></div>
@@ -61,10 +67,11 @@
         </section>
         <div class="catalog-results">
           <h2 class="home-catalog-title">Todos os Packs</h2>
-          <p id="catalog-status" class="catalog-status" aria-live="polite">Carregando packs novos…</p>
+          <p id="catalog-status" class="catalog-status" tabindex="-1" aria-live="polite">Carregando packs novos…</p>
           <section id="sample-search-results" class="sample-search-results hidden" aria-labelledby="sample-search-heading"><h2 id="sample-search-heading">Samples encontradas</h2><div id="sample-search-list" class="sample-search-list"></div></section>
           <div id="catalog-list" class="catalog-list"></div>
           <p id="catalog-empty" class="catalog-empty hidden">Nenhum pack encontrado. Tente mudar os filtros.</p>
+          <p id="catalog-pagination-feedback" class="catalog-pagination-feedback" role="status"></p>
           <nav id="catalog-pagination" class="catalog-pagination hidden" aria-label="Páginas de Todos os Packs"></nav>
           <button id="catalog-more" class="catalog-more hidden" type="button">Mostrar mais packs</button>
         </div>

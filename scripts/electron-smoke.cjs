@@ -1,0 +1,114 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { app, BrowserWindow, ipcMain } = require('electron');
+
+const root = path.resolve(__dirname, '..');
+const creator = { id: '3', username: 'creator', display: 'Criador' };
+const sampleUrl = 'https://cdn.wavs.com/sample.mp3';
+const pack = (id) => ({ id: String(id), title: 'Pack ' + id, released_at: 'just now', genres: ['R&B'], user: creator });
+const rows = (first) => Array.from({ length: 30 }, (_, index) => pack(first + index));
+const catalog = (first, page) => ({ ok: true, packs: rows(first), page, lastPage: 8, total: 240 });
+
+async function checkApp() {
+  let snapshot = 1;
+  let failCatalog = false;
+  const win = new BrowserWindow({
+    show: false, width: 1440, height: 900,
+    webPreferences: { offscreen: true, backgroundThrottling: false, partition: 'wavs-smoke', preload: path.join(root, 'preload.cjs') }
+  });
+  const run = (code) => win.webContents.executeJavaScript(code);
+  async function until(condition) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await run(condition)) return;
+      await new Promise((resolve) => setTimeout(resolve, 35));
+    }
+    assert.fail('Estado esperado não apareceu: ' + condition);
+  }
+
+  const fixed = {
+    'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
+    'get-sample-download-directory': 'C:/Samples',
+    'choose-sample-download-directory': { path: 'C:/Nova pasta', cancelled: false },
+    'acknowledge-app-update': { ok: true }
+  };
+  for (const [channel, value] of Object.entries(fixed)) ipcMain.handle(channel, () => value);
+  ipcMain.handle('load-new-packs', () => catalog(snapshot, 1));
+  ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
+    ? { ok: false, message: 'Sem conexão no catálogo' }
+    : catalog(page === 1 ? snapshot : 100 * page, page));
+  ipcMain.handle('load-creator-profile', (_event, _id, _name, _display, page) => page === 2
+    ? { ok: false, message: 'Falha na página do criador' }
+    : { ok: true, creator, packs: rows(400), page: 1, lastPage: 3, totalPacks: 90 });
+  ipcMain.handle('load-pack', (_event, url) => {
+    const id = Number(url.split('/').pop());
+    return id === 999 ? { ok: false, message: 'Pack indisponível' }
+      : { ok: true, packId: id, pack: pack(id), samples: [{ id: 'sample', title: 'Sample', mp3: sampleUrl }] };
+  });
+  ipcMain.handle('download-app-update', () => {
+    win.webContents.send('app-update-status', { state: 'progress', percent: 40 });
+    return { ok: true };
+  });
+  let downloadAttempts = 0;
+  ipcMain.handle('download-sample-preview', () => {
+    downloadAttempts += 1;
+    return downloadAttempts === 1 ? { status: 'error', message: 'Falha simulada' }
+      : { status: 'started', downloadId: sampleUrl, filename: 'Sample.mp3' };
+  });
+  win.webContents.session.webRequest.onBeforeRequest({ urls: [sampleUrl] }, (_details, done) => done({ cancel: true }));
+  await win.loadFile(path.join(root, 'index.html'));
+
+  win.webContents.send('app-update-status', { state: 'available', version: '1.2.25', releaseNotes: 'Notas de teste' });
+  await until("!appUpdateOverlay.classList.contains('hidden') && appLayout.inert");
+  await run('appUpdateNowButton.click()');
+  await until("appUpdateProgress.value === 40 && appUpdateOverlay.dataset.state === 'progress'");
+  win.webContents.send('app-update-status', { state: 'applied' });
+  await until("appUpdateOverlay.classList.contains('hidden') && !appLayout.inert");
+  await run('document.querySelector("#nav-explore").click()');
+  await until("catalogList.children[0]?.dataset.packId === '1'");
+
+  snapshot = 51;
+  await run('loadNewPacks()');
+  assert.equal(await run('catalogList.children[0].dataset.packId'), '51');
+  await run('catalogPagination.querySelector("[data-catalog-page=\\"2\\"]").click()');
+  await until('genreFilterPage === 2 && !genreFilterLoading');
+  failCatalog = true;
+  await run('catalogPagination.querySelector("[data-catalog-page=\\"3\\"]").click()');
+  await until("catalogPaginationFeedback.textContent === 'Sem conexão no catálogo'");
+  assert.equal(await run('genreFilterPage'), 2);
+  failCatalog = false;
+
+  await run('appShell.scrollTop=720; openPackById(200,true)');
+  assert.equal(await run('appShell.scrollTop'), 0);
+  await run('history.back()');
+  await until('!currentPack && appShell.scrollTop === 720');
+  assert.equal(await run('genreFilterPage'), 2);
+  await run('history.forward()');
+  await until("currentPack?.pack.id === '200' && appShell.scrollTop === 0");
+
+  await run('openCreatorProfile({id:"3",username:"creator",display:"Criador"})');
+  await run('openCreatorProfile({id:"3",username:"creator",display:"Criador"},2)');
+  assert.equal(await run('history.state.creatorPage'), 1);
+  assert.equal(await run('creatorProfilePage'), 1);
+  await run('openPackById(999,true)');
+  assert.ok(await run('!creatorProfilePanel.classList.contains("hidden")'));
+  await run('openPackById(400,true)');
+  await run('downloadSample(panel.querySelector(".sample-download:not(.pack-download)"))');
+  await run('document.querySelector("#nav-downloads").click(); chooseSampleDestinationButton.click()');
+  await until("sampleDestinationPath.textContent === 'C:/Nova pasta'");
+  await until("downloadQueueList.textContent.includes('Falha simulada')");
+  await run('downloadQueueList.querySelector("[data-retry-download]").click()');
+  await until("downloadQueueList.textContent.includes('Baixando')");
+  win.webContents.send('download-progress', { downloadId: sampleUrl, received: 3, total: 10 });
+  await until("downloadQueueList.textContent.includes('30%')");
+  win.webContents.send('download-finished', { downloadId: sampleUrl, filename: 'Sample.mp3', state: 'completed' });
+  await until("downloadQueueList.textContent.includes('Concluído')");
+  assert.equal(downloadAttempts, 2);
+}
+
+app.whenReady().then(checkApp).then(() => {
+  console.log('Electron: navegação, falha de rede, downloads e atualização passaram.');
+  app.exit(0);
+}).catch((error) => {
+  console.error(error);
+  app.exit(1);
+});

@@ -3657,3 +3657,27 @@ body[data-theme="dark"] {
   color: #21182f;
 }
 .catalog-pagination button:disabled { opacity: .46; cursor: default; }
+
+.catalog-pagination-feedback { margin: 16px 0 0; color: var(--catalog-label); text-align: center; }
+.catalog-pagination-feedback:empty { display: none; }
+
+.catalog-filter-scope { margin: 0 0 12px; color: var(--catalog-label); font-size: 12px; }
+.home-landing .catalog-filter-scope { display: none; }
+.download-queue { width: min(100%, 720px); margin-top: 28px; }
+.download-queue h2 { font-size: 22px; }
+.download-queue p, .download-queue-row span { color: var(--catalog-label); font-size: 13px; }
+.download-queue ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.download-queue-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.download-queue-row strong, .download-queue-row span { display: block; overflow-wrap: anywhere; }
+.download-queue-row span { margin-top: 4px; }
+.download-queue-row button { padding: 7px 10px; }

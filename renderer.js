@@ -118,6 +118,7 @@ let creatorProfile = null;
 let creatorProfileLoading = false;
 let creatorProfilePageLoading = false;
 let creatorProfileError = '';
+let creatorProfilePageError = '';
 let creatorProfilePage = 1;
 let creatorProfileLastPage = 1;
 let visiblePackCount = 12;
@@ -977,6 +978,7 @@ const catalogSkeletonMarkup = Array.from({ length: 6 }, () => '<article class="c
 const downloadsNavigationButton = document.querySelector('#nav-downloads');
 const downloadsView = document.querySelector('#downloads-view');
 const catalogPagination = document.querySelector('#catalog-pagination');
+const catalogPaginationFeedback = document.querySelector('#catalog-pagination-feedback');
 
 function renderHomeHighlights() {
   const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
@@ -1028,6 +1030,7 @@ sampleSearchList.addEventListener('click', (event) => {
 
 function renderCatalogPagination(showPages) {
   catalogPagination.classList.toggle('hidden', !showPages || genreFilterLastPage < 2);
+  catalogPaginationFeedback.textContent = showPages && genreFilterLastPage > 1 ? genreFilterError : '';
   if (!showPages || genreFilterLastPage < 2) return;
   const currentPage = genreFilterPage;
   const lastPage = genreFilterLastPage;
@@ -1075,6 +1078,11 @@ function renderCatalog() {
   const discoveryView = Boolean(genreFilterId && !isFavoritesView);
   const genreView = discoveryView && genreFilterId !== 'all';
   const allPacksView = discoveryView && genreFilterId === 'all';
+  document.querySelector('#catalog-filter-scope').textContent = isFavoritesView
+    ? 'Os filtros se aplicam aos seus packs salvos.'
+    : globalSearchMode || genreView
+      ? 'Os filtros se aplicam aos resultados carregados.'
+      : 'Período e ordenação se aplicam à página atual.';
   const catalogSource = isFavoritesView ? favoritePacks : globalSearchMode ? globalSearchPacks : discoveryView ? discoveryPacks : catalogPacks;
   filteredCatalogPacks = sortPacks(catalogSource.filter((pack) => {
     const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
@@ -1223,6 +1231,13 @@ function renderCreatorProfile() {
     : `<p class="creator-packs-count">${creatorProfile.totalPacks} packs encontrados</p>`;
   const profileMarkup = `<div class="creator-profile-heading"><button class="back-home-button creator-back" type="button">← ${currentPack ? 'Voltar ao pack' : 'Voltar aos packs'}</button><div class="creator-profile-main">${photo ? `<img class="creator-profile-photo" src="${escapeHtml(photo)}" alt="Foto de ${escapeHtml(creator.display || creator.username || 'criador')}" loading="lazy">` : '<div class="creator-profile-photo creator-avatar-fallback">W</div>'}<div class="creator-profile-identity"><p class="catalog-eyebrow">PERFIL DO CRIADOR</p><h2>${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</h2><p class="creator-username">@${escapeHtml(creator.username || '')}</p></div></div><p class="creator-bio">${escapeHtml(creator.bio || 'Este criador ainda não adicionou uma biografia.')}</p>${credits.length ? `<p class="creator-credits"><strong>Créditos de produção</strong><span>${credits.map(escapeHtml).join(' · ')}</span></p>` : ''}<div class="creator-profile-meta"><span>${creatorProfile.totalPacks} packs</span><span>${Number(creator.audio_count || 0)} samples</span>${creator.is_top_seller ? '<span>Criador em destaque</span>' : ''}</div>${socialLinks.length ? `<nav class="creator-social" aria-label="Links do criador">${socialLinks.map(([name, url]) => `<a href="${escapeHtml(safeExternalUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(String(name).replace(/_/g, ' '))} ↗</a>`).join('')}</nav>` : ''}</div><h3 class="creator-packs-heading">Packs de ${escapeHtml(creator.display || creator.username || 'este criador')}</h3><div class="catalog-list creator-packs">${creatorProfile.packs.map((pack) => packCardMarkup(pack)).join('')}</div>${creatorProfile.packs.length ? profilePagination : '<p class="catalog-empty">Este criador ainda não tem packs publicados.</p>'}`;
   creatorProfilePanel.innerHTML = profileMarkup;
+  if (creatorProfilePageError) {
+    const feedback = document.createElement('p');
+    feedback.className = 'creator-profile-message';
+    feedback.setAttribute('role', 'status');
+    feedback.textContent = creatorProfilePageError;
+    creatorProfilePanel.querySelector('.creator-profile-pagination')?.before(feedback);
+  }
   creatorProfilePanel.querySelector('.creator-back').textContent = 'Voltar';
   creatorProfilePanel.querySelector('.creator-back').addEventListener('click', navigateBack);
   creatorProfilePanel.querySelector('.creator-page-previous')?.addEventListener('click', () => openCreatorProfile(creator, creatorProfilePage - 1));
@@ -1236,6 +1251,7 @@ function closeCreatorProfile() {
   creatorProfileLoading = false;
   creatorProfilePageLoading = false;
   creatorProfileError = '';
+  creatorProfilePageError = '';
   creatorProfilePage = 1;
   creatorProfileLastPage = 1;
   renderCreatorProfile();
@@ -1257,12 +1273,11 @@ async function openCreatorProfile(creator, page = 1, updateHistory = true) {
       creatorPage: page
     };
     history.pushState(creatorState, '', `#creator-${encodeURIComponent(creator.username || creator.id)}`);
-  } else if (updateHistory && isExistingProfile && history.state?.wavsResolverCreatorView) {
-    history.replaceState({ ...history.state, creatorPage: page }, '', `#creator-${encodeURIComponent(creator.username || creator.id)}`);
   }
   creatorSuggestionsDismissed = true;
   renderCreatorSearchSuggestions();
   const isPageChange = isExistingProfile;
+  const previousScrollTop = appShell.scrollTop;
   if (!isPageChange) {
     creatorProfile = null;
     pendingCreatorProfile = { cover: creatorAvatarUrl(creator), title: creator.display || creator.username || 'Criador WAVS', label: 'Carregando perfil do criador…' };
@@ -1270,9 +1285,11 @@ async function openCreatorProfile(creator, page = 1, updateHistory = true) {
   creatorProfileLoading = !isPageChange;
   creatorProfilePageLoading = isPageChange;
   creatorProfileError = '';
+  creatorProfilePageError = '';
   renderCreatorProfile();
   if (!isPageChange) appShell.scrollTop = 0;
   try {
+    setStatus('');
     const result = await window.wavsResolver.loadCreatorProfile(creator.id, creator.username, creator.display, page);
     if (requestVersion !== creatorProfileRequestVersion) return;
     if (!result.ok) throw new Error(result.message || 'Não consegui carregar o perfil deste criador.');
@@ -1281,20 +1298,25 @@ async function openCreatorProfile(creator, page = 1, updateHistory = true) {
       packs: Array.isArray(result.packs) ? result.packs : []
     };
     creatorProfilePage = Number(result.page) || page;
+    if (isPageChange && updateHistory && history.state?.wavsResolverCreatorView) {
+      history.replaceState({ ...history.state, creatorPage: creatorProfilePage, wavsResolverScrollY: 0 }, '', location.hash);
+    }
     creatorProfileLastPage = Number(result.lastPage) || creatorProfilePage;
     creatorProfile.totalPacks = Number(result.totalPacks) || creatorProfile.packs.length;
   } catch (error) {
     if (requestVersion !== creatorProfileRequestVersion) return;
-    creatorProfileError = error.message || 'Não consegui carregar o perfil deste criador.';
+    const message = error.message || 'Não consegui carregar o perfil deste criador.';
+    if (isPageChange) creatorProfilePageError = message;
+    else creatorProfileError = message;
   } finally {
     if (requestVersion === creatorProfileRequestVersion) {
       creatorProfileLoading = false;
       creatorProfilePageLoading = false;
       renderCreatorProfile();
       updateBackButton();
-      const restoreY = history.state?.wavsResolverCreatorView
-        ? Math.max(0, Number(history.state.wavsResolverScrollY) || 0)
-        : 0;
+      const restoreY = isPageChange && creatorProfilePageError
+        ? previousScrollTop
+        : Math.max(0, Number(history.state?.wavsResolverScrollY) || 0);
       appShell.scrollTo({ top: restoreY, behavior: 'smooth' });
     }
   }
@@ -1430,16 +1452,23 @@ async function loadNewPacks({ quiet = false } = {}) {
     catalogLastPage = Number(result.lastPage) || catalogLastPage || catalogPage;
     catalogTotal = Number(result.total) || catalogPacks.length;
     catalogPageError = false;
+    const refreshFirstPage = genreFilterId === 'all' && genreFilterPage === 1 && !genreFilterLoading;
+    if (refreshFirstPage) {
+      discoveryPacks = result.packs;
+      genreFilterLastPage = catalogLastPage;
+      genreFilterTotal = catalogTotal;
+      genreFilterError = '';
+    }
     updateCatalogGenreOptions();
-    if (addedCount > 0 && canShowCatalogRefreshStatus() && appShell.scrollTop <= 2) {
+    if ((!quiet || addedCount > 0) && canShowCatalogRefreshStatus() && (!quiet || appShell.scrollTop <= 2)) {
       renderCatalog();
     } else {
       renderHomeHighlights();
-      if (addedCount > 0 && !genreFilterId) catalogRenderPending = true;
+      if (addedCount > 0 && (!genreFilterId || refreshFirstPage)) catalogRenderPending = true;
     }
     const updatedAt = new Date();
     if (canShowCatalogRefreshStatus()) {
-      catalogStatus.textContent = `${filteredCatalogPacks.length} de ${catalogPacks.length} packs · atualizado às ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${addedCount ? ` · ${addedCount} novo${addedCount === 1 ? '' : 's'}` : ''}`;
+      catalogStatus.textContent = `${filteredCatalogPacks.length} de ${catalogTotal} packs · atualizado às ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${addedCount ? ` · ${addedCount} novo${addedCount === 1 ? '' : 's'}` : ''}`;
       catalogStatus.setAttribute('aria-busy', 'false');
     }
     lastCatalogRefreshAt = Date.now();
@@ -1463,8 +1492,9 @@ async function loadNewPacks({ quiet = false } = {}) {
 
 function canShowCatalogRefreshStatus() {
   return catalogView !== 'favorites'
+    && sidebarSection !== 'downloads'
     && !globalSearchMode
-    && !genreFilterId
+    && (!genreFilterId || (genreFilterId === 'all' && genreFilterPage === 1 && !genreFilterLoading))
     && !creatorProfile
     && !creatorProfileLoading
     && !creatorProfileError
@@ -1580,6 +1610,7 @@ function resetCatalogFilters() {
   creatorProfileLoading = false;
   creatorProfilePageLoading = false;
   creatorProfileError = '';
+  creatorProfilePageError = '';
   creatorProfilePage = 1;
   creatorProfileLastPage = 1;
   visiblePackCount = 12;
@@ -1618,6 +1649,7 @@ function updateCatalogNavigation() {
   const exploreView = !favoritesView && !homeView && !downloadsActive;
   document.body.classList.toggle('downloads-active', downloadsActive);
   downloadsView.classList.toggle('hidden', !downloadsActive);
+  if (downloadsActive) renderDownloadQueue();
   downloadsNavigationButton.classList.toggle('is-active', downloadsActive);
   if (downloadsActive) downloadsNavigationButton.setAttribute('aria-current', 'page');
   else downloadsNavigationButton.removeAttribute('aria-current');
@@ -1718,7 +1750,7 @@ window.addEventListener('popstate', (event) => {
   requestAnimationFrame(() => appShell.scrollTo(0, Math.max(0, Number(previousView?.scrollY) || 0)));
 });
 
-function renderPendingPack(link) {
+function renderPendingPack(link, previousScrollTop) {
   const knownPack = findPackById(getPackIdFromLink(link));
   panel.innerHTML = pendingDetailMarkup({
     cover: knownPack ? catalogCoverUrl(knownPack) : '',
@@ -1726,8 +1758,13 @@ function renderPendingPack(link) {
     label: 'Carregando pack e samples…'
   });
   panel.querySelector('.back-home-button')?.addEventListener('click', () => {
-    if (history.state?.wavsResolverPackView || history.state?.wavsResolverCreatorView) navigateBack();
-    else clearPackView();
+    if (history.state?.wavsResolverPackView) {
+      navigateBack();
+      return;
+    }
+    clearPackView();
+    if (creatorProfile) renderCreatorProfile();
+    appShell.scrollTop = previousScrollTop;
   });
 }
 
@@ -1749,10 +1786,15 @@ async function openPack(link, scrollToPack = false, updateHistory = true, target
   const previousView = history.state?.wavsResolverPackView
     ? history.state.wavsResolverPreviousView
     : capturePreviousView();
-  if (creatorProfile || creatorProfileLoading || creatorProfileError) closeCreatorProfile();
+  if (creatorProfile) {
+    creatorProfilePanel.classList.add('hidden');
+    document.body.classList.remove('creator-profile-active');
+  } else if (creatorProfileLoading || creatorProfileError) {
+    closeCreatorProfile();
+  }
   if (!keepPreview) stopBottomPlayer();
   sampleWaveformObserver?.disconnect();
-  renderPendingPack(link);
+  renderPendingPack(link, previousScrollTop);
   panel.setAttribute('aria-busy', 'true');
   panel.classList.remove('hidden');
   document.body.classList.add('pack-view-active');
@@ -1761,17 +1803,9 @@ async function openPack(link, scrollToPack = false, updateHistory = true, target
   try {
     const result = await window.wavsResolver.loadPack(link);
     if (requestVersion !== packRequestVersion) return;
-    if (!result.ok) {
-      panel.classList.add('hidden');
-      panel.setAttribute('aria-busy', 'false');
-      document.body.classList.remove('pack-view-active');
-    appShell.scrollTop = previousScrollTop;
-      setStatus(result.message);
-      if (scrollToPack) catalogStatus.textContent = result.message;
-      return;
-    }
+    if (!result.ok) throw new Error(result.message || 'Não consegui carregar o pack.');
     if (updateHistory) {
-      const packState = { ...history.state, wavsResolverPackView: true, packId: String(result.packId) };
+      const packState = { wavsResolverPackView: true, packId: String(result.packId), wavsResolverScrollY: 0 };
       if (history.state?.wavsResolverPackView) {
         history.replaceState(packState, '', `#pack-${result.packId}`);
       } else {
@@ -1779,6 +1813,7 @@ async function openPack(link, scrollToPack = false, updateHistory = true, target
         history.pushState(packState, '', `#pack-${result.packId}`);
       }
     }
+    if (creatorProfile) closeCreatorProfile();
     updateBackButton();
     renderPack(result);
     panel.setAttribute('aria-busy', 'false');
@@ -1794,10 +1829,9 @@ async function openPack(link, scrollToPack = false, updateHistory = true, target
     if (targetSample) revealSearchSample(targetSample);
   } catch (error) {
     if (requestVersion !== packRequestVersion) return;
-    panel.classList.add('hidden');
-    panel.setAttribute('aria-busy', 'false');
-    document.body.classList.remove('pack-view-active');
-      appShell.scrollTop = previousScrollTop;
+    clearPackView();
+    if (creatorProfile) renderCreatorProfile();
+    appShell.scrollTop = previousScrollTop;
     const message = error.message || 'Não consegui carregar o pack.';
     setStatus(message);
     if (scrollToPack) catalogStatus.textContent = message;
@@ -2247,14 +2281,16 @@ async function playSample(index) {
     bottomPlayerAudio.load();
     bottomPlayerWaveform.waveformPeaks = null;
     bottomPlayerWaveform.classList.add('waveform-loading');
+    bottomPlayerWaveform.classList.remove('waveform-unavailable');
+    bottomPlayerWaveform.removeAttribute('title');
     drawWaveform(bottomPlayerWaveform, null);
     getWaveformPeaks(sample.mp3).then((peaks) => {
-      if (activeSampleIndex !== index) return;
+      if (filteredSamples[activeSampleIndex] !== sample) return;
       bottomPlayerWaveform.waveformPeaks = peaks;
       bottomPlayerWaveform.classList.remove('waveform-loading', 'waveform-unavailable');
       updateBottomPlayer();
     }).catch((error) => {
-      if (activeSampleIndex !== index) return;
+      if (filteredSamples[activeSampleIndex] !== sample) return;
       bottomPlayerWaveform.title = error.message;
       bottomPlayerWaveform.classList.remove('waveform-loading');
       bottomPlayerWaveform.classList.add('waveform-unavailable');
@@ -2393,6 +2429,80 @@ function renderPack(result) {
   filterPackSamples();
 }
 
+const downloadQueueList = document.querySelector('#download-queue-list');
+const downloadQueueEmpty = document.querySelector('#download-queue-empty');
+const downloadQueue = new Map();
+const downloadsByUrl = new Map();
+let nextDownloadQueueId = 0;
+
+function renderDownloadQueue() {
+  const entries = [...downloadQueue.values()].reverse();
+  downloadQueueEmpty.classList.toggle('hidden', entries.length > 0);
+  downloadQueueList.innerHTML = entries.map((entry) => {
+    const detail = entry.state === 'active' && entry.total
+      ? 'Baixando · ' + Math.floor(100 * entry.received / entry.total) + '%'
+      : ({ active: 'Baixando…', completed: 'Concluído', existing: 'Já existe na pasta', cancelled: 'Cancelado', failed: 'Falhou' })[entry.state];
+    const message = entry.message ? ' · ' + entry.message : '';
+    const retry = entry.state === 'failed' || entry.state === 'cancelled'
+      ? '<button class="destination-button" type="button" data-retry-download="' + entry.id + '">Tentar novamente</button>'
+      : '';
+    return '<li class="download-queue-row" data-download-entry="' + entry.id + '"><div><strong>' + escapeHtml(entry.title) + '</strong><span>' + escapeHtml(detail + message) + '</span></div>' + retry + '</li>';
+  }).join('');
+}
+
+function finishQueuedDownload(entry, state, message = '') {
+  entry.state = state;
+  entry.message = message;
+  downloadsByUrl.delete(entry.key);
+  const finished = [...downloadQueue.values()].filter((item) => item.state !== 'active');
+  for (const old of finished.slice(0, Math.max(0, finished.length - 100))) downloadQueue.delete(old.id);
+  renderDownloadQueue();
+}
+
+async function requestQueuedDownload(url, title, tempo, author, folder = '', retry = null) {
+  let key = url;
+  try {
+    const normalized = new URL(url);
+    normalized.hash = '';
+    key = normalized.href;
+  } catch {}
+  if (downloadsByUrl.has(key)) return { status: 'already-exists', alreadyInProgress: true };
+  const entry = retry || { id: ++nextDownloadQueueId, key, title: title || 'Prévia WAVS', args: [url, title, tempo, author, folder] };
+  Object.assign(entry, { state: 'active', message: '', received: 0, total: 0 });
+  downloadQueue.set(entry.id, entry);
+  downloadsByUrl.set(key, entry);
+  renderDownloadQueue();
+  try {
+    const result = await window.wavsResolver.downloadSamplePreview(url, title, tempo, author, folder);
+    if (result.status !== 'started') {
+      if (result.alreadyInProgress) {
+        downloadsByUrl.delete(key);
+        if (retry) finishQueuedDownload(entry, 'failed', 'Já há um download em andamento.');
+        else downloadQueue.delete(entry.id);
+        renderDownloadQueue();
+      } else {
+        finishQueuedDownload(entry, result.status === 'already-exists' ? 'existing' : 'failed', result.message);
+      }
+    }
+    return result;
+  } catch (error) {
+    finishQueuedDownload(entry, 'failed', error.message);
+    throw error;
+  }
+}
+
+downloadQueueList.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-retry-download]');
+  if (!button) return;
+  const entry = downloadQueue.get(Number(button.dataset.retryDownload));
+  if (!entry || !['failed', 'cancelled'].includes(entry.state)) return;
+  if (activePackDownload || sampleDestinationPickerOpen || downloadsByUrl.has(entry.key)) {
+    setStatus('Aguarde a operação em andamento antes de tentar novamente.');
+    return;
+  }
+  void requestQueuedDownload(...entry.args, entry).catch(() => {});
+});
+
 async function downloadSample(button) {
   if (activePackDownload) return;
   button.disabled = true;
@@ -2402,7 +2512,7 @@ async function downloadSample(button) {
     cover: sampleCover?.src || bottomPlayerCover.src || ''
   };
   try {
-    const result = await window.wavsResolver.downloadSamplePreview(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author);
+    const result = await requestQueuedDownload(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author);
     if (result.status === 'started') {
       activeDownloadId = result.downloadId;
       downloadPresentations.set(result.downloadId, presentation);
@@ -2411,8 +2521,12 @@ async function downloadSample(button) {
       return;
     }
     if (result.status === 'already-exists') {
-      playNotificationBubble();
-      setDownloadStatus(presentation.title, true, presentation);
+      if (result.alreadyInProgress) {
+        setStatus('Esta prévia já está sendo baixada.');
+      } else {
+        playNotificationBubble();
+        setDownloadStatus(presentation.title, true, presentation);
+      }
       return;
     }
     setDownloadStatus(result.message || 'Não consegui baixar esta prévia MP3.', false, presentation);
@@ -2432,8 +2546,14 @@ function waitForPackDownload(downloadId) {
   return new Promise((resolve) => packDownloadWaiters.set(downloadId, resolve));
 }
 
+let sampleDestinationPickerOpen = false;
+
 async function downloadEntirePack(button) {
   if (!currentPack || activePackDownload) return;
+  if (sampleDestinationPickerOpen) {
+    setStatus('Conclua a seleção da pasta antes de baixar o pack.');
+    return;
+  }
   const pack = currentPack.pack;
   const cover = coverUrl(pack);
   const samples = Array.isArray(currentPack.samples) ? currentPack.samples : [];
@@ -2452,7 +2572,6 @@ async function downloadEntirePack(button) {
     cancelled: false
   };
   activePackDownload = task;
-  const previousFolderButtonDisabled = chooseSampleDestinationButton.disabled;
   const unavailableCount = samples.length - downloadable.length;
   button.disabled = true;
   button.textContent = 'Baixando pack...';
@@ -2497,7 +2616,7 @@ async function downloadEntirePack(button) {
 
       let result;
       try {
-        result = await window.wavsResolver.downloadSamplePreview(
+        result = await requestQueuedDownload(
           sample.mp3, filenameTitle, sample.tempo || '', author, pack.title || 'WAVS Pack'
         );
       } catch (error) {
@@ -2565,7 +2684,7 @@ async function downloadEntirePack(button) {
     setDownloadStatus(error.message || 'Não consegui baixar o pack inteiro.', false, { title: pack.title, cover });
   } finally {
     if (activePackDownload === task) activePackDownload = null;
-    chooseSampleDestinationButton.disabled = previousFolderButtonDisabled;
+    chooseSampleDestinationButton.disabled = false;
     if (button.isConnected) {
       button.disabled = false;
       button.textContent = 'Baixar pack';
@@ -2590,6 +2709,8 @@ async function updateSampleDownloadDirectory() {
   sampleDestinationPath.setAttribute('aria-busy', 'false');
 }
 chooseSampleDestinationButton.addEventListener('click', async () => {
+  if (sampleDestinationPickerOpen || activePackDownload) return;
+  sampleDestinationPickerOpen = true;
   const originalLabel = chooseSampleDestinationButton.textContent;
   chooseSampleDestinationButton.disabled = true;
   chooseSampleDestinationButton.innerHTML = loadingIndicatorMarkup('Abrindo…', 'loading-indicator-compact');
@@ -2604,7 +2725,8 @@ chooseSampleDestinationButton.addEventListener('click', async () => {
   } catch (error) {
     setStatus(error.message || 'Não foi possível escolher a pasta das samples.');
   } finally {
-    chooseSampleDestinationButton.disabled = false;
+    sampleDestinationPickerOpen = false;
+    chooseSampleDestinationButton.disabled = Boolean(activePackDownload);
     chooseSampleDestinationButton.textContent = originalLabel;
   }
 });
@@ -2766,7 +2888,7 @@ catalogPagination.addEventListener('click', async (event) => {
   if (!await loadDiscoveryPacks('all', 'Todos os packs', page, false, true)) return;
   const results = catalogList.closest('.catalog-results');
   appShell.scrollTop += results.getBoundingClientRect().top - appShell.getBoundingClientRect().top - 16;
-  catalogPagination.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+  catalogStatus.focus({ preventScroll: true });
 });
 
 catalogMoreButton.addEventListener('click', () => {
@@ -2943,9 +3065,18 @@ cancelDownloadButton.addEventListener('click', async () => {
   }
 });
 window.wavsResolver.onDownloadProgress((data) => {
+  const entry = downloadsByUrl.get(data.downloadId);
+  if (entry && (entry.received !== data.received || entry.total !== data.total)) {
+    entry.received = data.received;
+    entry.total = data.total;
+    const status = downloadQueueList.querySelector('[data-download-entry="' + entry.id + '"] span');
+    if (status && entry.total) status.textContent = 'Baixando · ' + Math.floor(100 * entry.received / entry.total) + '%';
+  }
   updateDownloadStatus(data);
 });
 window.wavsResolver.onDownloadFinished((data) => {
+  const entry = downloadsByUrl.get(data.downloadId);
+  if (entry) finishQueuedDownload(entry, ['completed', 'cancelled'].includes(data.state) ? data.state : 'failed');
   const isPackBatchItem = Boolean(activePackDownload?.currentSampleUrl === data.downloadId);
   if (isPackBatchItem && data.downloadId) {
     const waiter = packDownloadWaiters.get(data.downloadId);
