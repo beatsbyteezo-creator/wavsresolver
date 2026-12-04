@@ -3135,9 +3135,39 @@ body.pack-view-active .sample-play.is-playing:hover,
   .catalog-card.is-hovered .catalog-media-shell::after { animation: none; opacity: 0; }
 }
 
-/* Use dark, readable type consistently throughout the light theme. */
-body[data-theme="light"] .app-layout :is(h1, h2, h3, h4, p, span, label, button, a, small, strong, em, li, dt, dd, output, time, input, select, textarea) {
+/* Light surfaces use dark type. Artwork and tooltips keep their own contrast. */
+body[data-theme="light"] .app-layout :is(h1, h2, h3, h4, p, span, label, button, a, small, strong, em, li, dt, dd, output, time, input, select, textarea):not(:where(.catalog-media-shell *, .featured-art *, .sample-download-label, .sample-favorite[aria-pressed="true"])) {
   color: #17151b !important;
+}
+body[data-theme="light"] .catalog-card-overlay { justify-content: flex-start; align-items: center; gap: 5px; }
+body[data-theme="light"] .catalog-card-overlay .catalog-arrow { order: -1; }
+body[data-theme="light"] .catalog-card-overlay .catalog-badge { background: #100e19eb; color: #fff; }
+body[data-theme="light"] .home-landing .recent-list .catalog-card-footer { flex-wrap: wrap; }
+body[data-theme="light"] .recent-card-meta { width: 100%; }
+body[data-theme="light"] .catalog-card .catalog-preview-button {
+  color: #fff;
+  background: #100e19eb;
+  border-color: #ffffff80;
+}
+body[data-theme="light"] .catalog-card .catalog-preview-button:is(:hover, :focus-visible) {
+  background: #292039;
+}
+body[data-theme="light"] .catalog-media-shell :is(.catalog-cover-button, .catalog-preview-button, .favorite-pack-button):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px #21182f;
+}
+body[data-theme="light"] .featured-art-shade {
+  background: linear-gradient(90deg, #151022f5, #151022a8 60%, #15102240 100%);
+}
+body[data-theme="light"] .sample-actions .sample-favorite[aria-pressed="true"] { color: #8c245a; }
+body[data-theme="light"] .bottom-player {
+  color: #211b2b;
+}
+body[data-theme="light"] .bottom-player-track-info span { color: #5c526a; }
+body[data-theme="light"] .bottom-player :is(.bottom-player-skip, .bottom-player-download):hover:enabled {
+  color: #211b2b;
+  background: #ece4f7;
 }
 body[data-theme="light"] .app-layout input::placeholder,
 body[data-theme="light"] .app-layout textarea::placeholder { color: #595560 !important; }
@@ -3224,7 +3254,6 @@ body[data-theme="light"] .app-sidebar { background: transparent; }
 body[data-theme="light"] .app-sidebar .sidebar-link { color: #282332 !important; transition-property: background-color, border-color; }
 body[data-theme="dark"] .app-sidebar .sidebar-link { color: #f2eef9; transition-property: background-color, border-color; }
 body[data-theme="light"] .featured-art { background: linear-gradient(115deg, #f9f8fcf5, #ede9f8ef 65%, #e0dfec); }
-body[data-theme="light"] .featured-art-shade { background: none; }
 body[data-theme="light"] .featured-art-fallback { background: transparent; color: #675978; }
 body[data-theme] :is(.topbar-destination, .pack-panel, .creator-profile) {
   border: 0;

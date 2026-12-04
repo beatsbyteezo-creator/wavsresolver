@@ -1865,9 +1865,10 @@ function formatTime(seconds) {
 window.RealWaveform.setFetcher((url) => window.wavsResolver.loadWaveformAudio(url));
 
 function waveformColors() {
+  const isLight = document.body.dataset.theme === 'light';
   return {
-    played: '#FFFFFF',
-    idle: document.body.dataset.theme === 'light' ? 'rgba(63,48,80,.46)' : 'rgba(229,224,239,.48)'
+    played: isLight ? '#000000' : '#FFFFFF',
+    idle: isLight ? 'rgba(63,48,80,.46)' : 'rgba(229,224,239,.48)'
   };
 }
 
