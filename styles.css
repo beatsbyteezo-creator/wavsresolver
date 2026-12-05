@@ -3832,7 +3832,7 @@ body.player-active { --player-dock-reserved-height: 154px; }
   white-space: nowrap;
 }
 .player-tools-bar button:disabled { opacity: .45; cursor: default; }
-.player-tools-bar button:is(:hover, :focus-visible):enabled, .player-tool-options button:hover {
+.player-tools-bar button:is(:hover, :focus-visible):enabled {
   border-color: #af8bf680;
 }
 .player-tools-bar button:is(.is-active, [aria-expanded="true"]) {
@@ -3841,6 +3841,8 @@ body.player-active { --player-dock-reserved-height: 154px; }
 }
 .player-tool-status { margin: 6px 2px 0; font-size: 12px; }
 .player-tool-options {
+  --tool-field-edge: #ffffff14;
+  --tool-focus: #bca5ff;
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
@@ -3851,7 +3853,7 @@ body.player-active { --player-dock-reserved-height: 154px; }
   align-items: end;
   gap: 8px;
   padding: 10px;
-  border: 1px solid #a78bd94d;
+  border: 1px solid var(--tool-field-edge);
   border-radius: 14px;
   background: #24212e;
   box-shadow: 0 12px 28px #100b254a;
@@ -3871,16 +3873,34 @@ body.player-active { --player-dock-reserved-height: 154px; }
 .player-tool-options :is(input[type="number"], input[type="text"], select) {
   width: 100%;
   max-width: 290px;
-  border: 1px solid #a78bd950;
+  min-height: 32px;
+  border: 1px solid var(--tool-field-edge);
   border-radius: 8px;
   padding: 6px 8px;
   background: #17151e;
   color: inherit;
+  box-shadow: none;
 }
-body[data-theme="light"] .player-tool-options { background: #f4eef9; }
+.player-tool-options input[type="number"] { width: 8ch; }
+.player-tool-options :is(input[type="number"], input[type="text"], select):focus {
+  border-color: color-mix(in srgb, var(--tool-focus) 58%, transparent);
+  box-shadow: none;
+}
+body[data-theme] .player-tool-options :is(input, select):focus,
+body[data-theme] .player-tool-options button:focus-visible {
+  outline: 1px solid var(--tool-focus);
+  outline-offset: -1px;
+}
+.player-tool-options button:hover { background: #ffffff17; }
+body[data-theme="light"] .player-tool-options {
+  --tool-field-edge: #51326b1a;
+  --tool-focus: #7550ad;
+  background: #f4eef9;
+}
 body[data-theme="light"] .player-tool-options :is(input[type="number"], input[type="text"], select) { background: #fff; }
 body[data-theme="light"] .player-tools-bar button,
 body[data-theme="light"] .player-tool-options button { background: #51326b10; }
+body[data-theme="light"] .player-tool-options button:hover { background: #51326b1c; }
 body[data-theme="light"] .player-tools-bar button:is(.is-active, [aria-expanded="true"]) { background: #c6a7f65e; }
 @media (max-width: 800px) {
   body.player-active { --player-dock-reserved-height: 236px; }
