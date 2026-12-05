@@ -92,16 +92,21 @@ test('sair do pack ignora a resposta de uma requisição pendente', async () => 
   assert.equal(ctx.appShell.scrollTop, 240);
 });
 
-test('a busca mantém samples quando as respostas de título e criadores são inválidas', async () => {
+test('a busca usa a ordem Em alta e deriva os packs das samples, mesmo se os criadores falharem', async () => {
   let search;
+  const requests = [];
   const ipcMain = { handle: (_name, handler) => { search = handler; } };
   const apiRequest = async (url) => {
+    requests.push(url.split('?')[0]);
     if (url.startsWith('/api/producers?')) return { sellers: { data: {} } };
-    if (url.startsWith('/api/packs/search-by-title?')) return { data: {} };
-    if (url === '/api/genres') return { data: [] };
     if (url.startsWith('/api/sounds?')) {
-      return { samples: { data: [
-        { id: 1, title: 'Kick', pack_id: 42, pack_title: 'Drums', mp3: 'https://cdn.wavs.com/test.mp3' }
+      const params = new URL(url, 'https://api.wavs.com').searchParams;
+      assert.equal(params.get('order'), 'trending');
+      assert.equal(params.get('search'), 'kick');
+      return { samples: { total: 120, last_page: 3, data: [
+        { id: 2, title: 'Pocket', pack_id: 42, pack_title: 'Drums', mp3: 'https://cdn.wavs.com/test.mp3' },
+        { id: 1, title: 'Kick', pack_id: 8, pack_title: 'Rhythm', mp3: 'https://cdn.wavs.com/kick.mp3' },
+        { id: 3, title: 'Kit', pack_id: 42, pack_title: 'Drums' }
       ] } };
     }
     throw new Error('Endpoint inesperado: ' + url);
@@ -111,10 +116,12 @@ test('a busca mantém samples quando as respostas de título e criadores são in
   vm.runInNewContext(matching + handler, { ipcMain, apiRequest, URL, URLSearchParams });
   const result = await search(null, 'kick', 1);
   assert.equal(result.ok, true);
-  assert.equal(result.samples[0].title, 'Kick');
-  assert.equal(result.packs[0].id, '42');
+  assert.deepEqual(Array.from(result.samples, (sample) => sample.title), ['Pocket', 'Kick', 'Kit']);
+  assert.deepEqual(Array.from(result.packs, (pack) => pack.id), ['42', '8']);
+  assert.equal(result.total, 120);
+  assert.equal(result.lastPage, 3);
   assert.match(result.warning, /criadores/);
-  assert.match(result.warning, /packs/);
+  assert.deepEqual(requests, ['/api/sounds', '/api/producers']);
 });
 
 test('a checagem obrigatória começa sem atraso e permite tentar novamente após erro', async () => {

@@ -214,17 +214,6 @@ function normalizeSearchText(value) {
     .trim();
 }
 
-function matchesSearchQuery(query, values) {
-  const normalizedQuery = normalizeSearchText(query);
-  if (!normalizedQuery) return false;
-  const normalizedText = values.map(normalizeSearchText).filter(Boolean).join(' ');
-  if (!normalizedText) return false;
-  const queryTokens = normalizedQuery.split(/\s+/);
-  const textTokens = new Set(normalizedText.split(/\s+/));
-  return normalizedText.includes(normalizedQuery)
-    || queryTokens.every((token) => textTokens.has(token));
-}
-
 function uniqueDownloadPath(filename, directory = downloadDirectory) {
   const originalName = path.basename(filename || 'wavs-pack.zip');
   const ext = path.extname(originalName);
@@ -744,60 +733,16 @@ ipcMain.handle('toggle-favorite-pack', (_event, rawPack) => {
   return { ok: true, favoritePacks: nextFavorites, saved: !alreadySaved };
 });
 
-ipcMain.handle('search-packs', async (_event, rawQuery, rawPage, rawCreator) => {
+ipcMain.handle('search-packs', async (_event, rawQuery, rawPage) => {
   const query = String(rawQuery ?? '').trim();
   const page = Number(rawPage);
-  const creatorId = String(rawCreator?.id ?? '').trim();
-  if (query.length < 2) return { ok: false, message: 'Digite pelo menos 2 caracteres para buscar packs.' };
+  if (query.length < 2) return { ok: false, message: 'Digite pelo menos 2 caracteres para buscar samples.' };
   if (!Number.isSafeInteger(page) || page < 1 || page > 1000) return { ok: false, message: 'Página de busca inválida.' };
-  if (creatorId && !/^\d+$/.test(creatorId)) return { ok: false, message: 'Criador de busca inválido.' };
   try {
-    const loadCreatorPacks = async (creator, requestedPage) => {
-      const params = new URLSearchParams({ page: String(requestedPage), perpage: '30' });
-      const creatorResponse = await apiRequest(`/api/producer/${encodeURIComponent(creator.id)}/packs?${params}`);
-      if (!Array.isArray(creatorResponse.data)) return { ok: false, message: `O WAVS encontrou o criador ${creator.display}, mas não retornou a lista de packs.` };
-      const total = Number(creatorResponse.total) || creatorResponse.data.length;
-      const lastPage = Number(creatorResponse.last_page || creatorResponse.lastPage) || Math.max(1, Math.ceil(total / 30));
-      return {
-        ok: true,
-        kind: 'creator',
-        creator,
-        packs: creatorResponse.data.map((pack) => ({ ...pack, user: { ...creator, ...(pack.user || {}) } })),
-        page: Number(creatorResponse.current_page) || requestedPage,
-        lastPage,
-        total
-      };
-    };
-
-    const loadGenrePacks = async (requestedPage) => {
-      const genreResponse = await apiRequest('/api/genres');
-      if (!Array.isArray(genreResponse.data)) throw new Error('O WAVS não retornou uma lista válida de gêneros.');
-      const genres = genreResponse.data
-        .filter((genre) => matchesSearchQuery(query, [genre.title]))
-        .slice(0, 3);
-      if (!genres.length) return { packs: [], lastPage: requestedPage, total: 0 };
-      const genreResults = await Promise.all(genres.map(async (genre) => {
-        const params = new URLSearchParams({ genre_id: String(genre.id), page: String(requestedPage) });
-        const response = await apiRequest(`/api/home/whats-new?${params}`);
-        const pageData = response.packs;
-        if (!Array.isArray(pageData?.data)) throw new Error(`O WAVS não retornou packs de ${genre.title}.`);
-        return {
-          packs: pageData.data,
-          lastPage: Number(pageData.last_page) || requestedPage,
-          total: Number(pageData.total) || pageData.data.length
-        };
-      }));
-      return {
-        packs: genreResults.flatMap((result) => result.packs),
-        lastPage: Math.max(...genreResults.map((result) => result.lastPage)),
-        total: genreResults.reduce((sum, result) => sum + result.total, 0)
-      };
-    };
-
     const loadSearchSamples = async (requestedPage) => {
       const params = new URLSearchParams({
         search: query,
-        order: 'relevancy',
+        order: 'trending',
         page: String(requestedPage),
         perpage: '50'
       });
@@ -808,15 +753,15 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage, rawCreator) => 
         let mp3 = typeof sample.mp3 === 'string' ? sample.mp3 : '';
         try {
           const url = new URL(mp3);
-          if (url.protocol !== 'https:' || url.hostname !== 'cdn.wavs.com' || !url.pathname.toLowerCase().endsWith('.mp3')) mp3 = '';
+          if (url.protocol !== 'https:' || url.origin !== 'https://cdn.wavs.com' || url.username || url.password || !url.pathname.toLowerCase().endsWith('.mp3')) mp3 = '';
         } catch {
           mp3 = '';
         }
         const pack = sample.pack || {};
         const packId = String(sample.pack_id || pack.id || '');
-        if (!mp3 || !/^\d+$/.test(packId)) return [];
+        if (!/^\d+$/.test(packId)) return [];
         const genres = Array.isArray(sample.genres)
-          ? sample.genres.map((item) => item?.genre?.title || item?.title).filter(Boolean)
+          ? sample.genres.map((item) => typeof item === 'string' ? item : item?.genre?.title || item?.title).filter(Boolean)
           : [];
         const user = pack.user || {
           id: sample.user_id || '',
@@ -845,38 +790,21 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage, rawCreator) => 
       });
       return {
         samples,
-        packs: samples.map((sample) => sample.pack),
         page: Number(pageData.current_page) || requestedPage,
-        lastPage: samples.length
-          ? Number(pageData.last_page) || requestedPage
-          : requestedPage,
+        lastPage: Number(pageData.last_page) || requestedPage,
         total: Number(pageData.total) || samples.length
       };
     };
 
-    const warnings = [];
-    let creators = [];
-    let creator = creatorId ? {
-      id: creatorId,
-      display: String(rawCreator.display ?? '').trim().slice(0, 100) || 'Criador WAVS',
-      username: String(rawCreator.username ?? '').trim().slice(0, 100)
-    } : null;
-    if (!creator && page === 1) {
-      let producerResponse;
+    const loadCreators = async () => {
       const producerQuery = query.replace(/^@/, '').trim();
-      try {
-        const producerParams = new URLSearchParams({ search: producerQuery, page: '1', perpage: '10', order: 'relevancy' });
-        producerResponse = await apiRequest(`/api/producers?${producerParams}`);
-      } catch (error) {
-        warnings.push(`A busca de criadores falhou: ${error.message || 'erro desconhecido'}.`);
-      }
-      const producerData = producerResponse?.sellers?.data;
-      if (producerResponse && !Array.isArray(producerData)) {
-        warnings.push('O WAVS não retornou resultados de criadores válidos.');
-      }
+      const params = new URLSearchParams({ search: producerQuery, page: '1', perpage: '10', order: 'relevancy' });
+      const response = await apiRequest(`/api/producers?${params}`);
+      const producerData = response.sellers?.data;
+      if (!Array.isArray(producerData)) throw new Error('O WAVS não retornou resultados de criadores válidos.');
       const producers = Array.isArray(producerData) ? producerData : [];
       const normalizedQuery = normalizeSearchText(producerQuery);
-      creators = producers
+      return producers
         .filter((producer) => /^\d+$/.test(String(producer?.id ?? '')) && typeof producer?.username === 'string' && /^[\p{L}\p{N}._-]+$/u.test(producer.username))
         .map((producer) => ({
           id: String(producer.id),
@@ -891,93 +819,31 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage, rawCreator) => 
           const rightExact = rightNames.includes(normalizedQuery);
           return Number(rightExact) - Number(leftExact);
         });
-      const exactProducer = creators.find((producer) => [
-        producer.display,
-        producer.username
-      ].some((name) => normalizeSearchText(name) === normalizedQuery));
-      const matchedProducer = exactProducer || creators.find((producer) =>
-        matchesSearchQuery(producerQuery, [producer.display, producer.username]));
-      if (matchedProducer?.id) {
-        creator = {
-          id: String(matchedProducer.id),
-          display: matchedProducer.display || matchedProducer.username,
-          username: matchedProducer.username,
-          thumb: matchedProducer.thumb
-        };
-      }
-    }
+    };
 
-    const [titleResult, genreResult, creatorResult, sampleSearchResult] = await Promise.allSettled([
-      apiRequest(`/api/packs/search-by-title?${new URLSearchParams({ page: String(page), search_title: query })}`),
-      loadGenrePacks(page),
-      creator ? loadCreatorPacks(creator, page) : Promise.resolve(null),
-      loadSearchSamples(page)
+    const [sampleResult, creatorResult] = await Promise.allSettled([
+      loadSearchSamples(page),
+      page === 1 ? loadCreators() : Promise.resolve([])
     ]);
-    const titleResponse = titleResult.status === 'fulfilled' ? titleResult.value : null;
-    if (titleResponse && !Array.isArray(titleResponse.data)) {
-      warnings.push('O WAVS não retornou resultados de packs válidos.');
-    } else if (titleResult.status === 'rejected') {
-      warnings.push(`A busca por nome de pack falhou: ${titleResult.reason.message || 'erro desconhecido'}.`);
+    if (sampleResult.status === 'rejected') throw sampleResult.reason;
+    const { samples, ...pagination } = sampleResult.value;
+    const packs = new Map();
+    const uniqueSamples = new Map();
+    for (const sample of samples) {
+      if (!packs.has(sample.pack_id)) packs.set(sample.pack_id, sample.pack);
+      const key = String(sample.id ?? (sample.mp3 || `${sample.pack_id}:${sample.title}`));
+      if (!uniqueSamples.has(key)) uniqueSamples.set(key, sample);
     }
-    const genreData = genreResult.status === 'fulfilled' ? genreResult.value : { packs: [], lastPage: page, total: 0 };
-    if (genreResult.status === 'rejected') {
-      warnings.push(`A busca por gênero falhou: ${genreResult.reason.message || 'erro desconhecido'}.`);
-    }
-    const creatorData = creatorResult.status === 'fulfilled' ? creatorResult.value : null;
-    if (creatorResult.status === 'rejected') {
-      warnings.push(`A busca pelos packs do criador falhou: ${creatorResult.reason.message || 'erro desconhecido'}.`);
-    }
-    const sampleSearchData = sampleSearchResult.status === 'fulfilled' ? sampleSearchResult.value : null;
-    if (sampleSearchResult.status === 'rejected') {
-      warnings.push(`A busca de samples falhou: ${sampleSearchResult.reason.message || 'erro desconhecido'}.`);
-    }
-    const titlePacks = Array.isArray(titleResponse?.data) ? titleResponse.data : [];
-    const packsById = new Map();
-    for (const pack of [...(sampleSearchData?.packs || []), ...titlePacks, ...(creatorData?.packs || []), ...genreData.packs]) {
-      if (pack?.id === undefined || pack?.id === null) continue;
-      const id = String(pack.id);
-      const previous = packsById.get(id) || {};
-      const genres = Array.isArray(pack.genres) && pack.genres.length
-        ? pack.genres
-        : Array.isArray(previous.genres) ? previous.genres : [];
-      packsById.set(id, {
-        ...previous,
-        ...pack,
-        title: pack.title || previous.title,
-        thumb: pack.thumb || previous.thumb,
-        genres,
-        user: { ...(previous.user || {}), ...(pack.user || {}) }
-      });
-    }
-    const packs = [...packsById.values()];
-    if (!Array.isArray(titleResponse?.data) && !genreData.packs.length && !creatorData && !sampleSearchData) {
-      return { ok: false, message: warnings.join(' ') || 'Não consegui pesquisar no WAVS.' };
-    }
-    const samplesById = new Map();
-    for (const sample of sampleSearchData?.samples || []) {
-      samplesById.set(String(sample.id || sample.mp3), sample);
-    }
-    const samples = [...samplesById.values()];
-    const lastPage = Math.max(
-      titlePacks.length ? Number(titleResponse?.last_page) || page : page,
-      genreData.packs.length ? genreData.lastPage : page,
-      creatorData?.packs.length ? Number(creatorData.lastPage) || page : page,
-      samples.length ? Number(sampleSearchData?.lastPage) || page : page
-    );
     return {
       ok: true,
-      kind: 'mixed',
-      packs,
-      samples,
-      creator,
-      creators,
-      page,
-      lastPage,
-      total: packs.length,
-      warning: warnings.join(' ')
+      packs: [...packs.values()],
+      samples: [...uniqueSamples.values()],
+      creators: creatorResult.status === 'fulfilled' ? creatorResult.value : [],
+      warning: creatorResult.status === 'rejected' ? 'A busca de criadores falhou.' : '',
+      ...pagination
     };
   } catch (error) {
-    return { ok: false, message: error.message || 'Não consegui pesquisar os packs no WAVS.' };
+    return { ok: false, message: error.message || 'Não consegui pesquisar as samples no WAVS.' };
   }
 });
 

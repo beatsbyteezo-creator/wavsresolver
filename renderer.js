@@ -100,7 +100,7 @@ let globalSearchError = '';
 let globalSearchWarning = '';
 let globalSearchPage = 0;
 let globalSearchLastPage = 0;
-let globalSearchCreator = null;
+let globalSearchTotal = 0;
 let globalSearchCreators = [];
 let globalSearchCreatorsLoaded = false;
 let globalSearchRequestVersion = 0;
@@ -752,7 +752,7 @@ function renderActiveFilters() {
   if (query) filters.push({ key: 'search', label: `Busca: ${query}` });
   if (catalogGenreSelect.value) filters.push({ key: 'genre', label: `Gênero: ${catalogGenreSelect.value}` });
   if (catalogPeriodSelect.value) filters.push({ key: 'period', label: `Período: ${catalogPeriodSelect.options[catalogPeriodSelect.selectedIndex].text}` });
-  if (catalogSortSelect.value !== 'newest') filters.push({ key: 'sort', label: `Ordem: ${catalogSortSelect.options[catalogSortSelect.selectedIndex].text}` });
+  if (!globalSearchMode && catalogSortSelect.value !== 'newest') filters.push({ key: 'sort', label: `Ordem: ${catalogSortSelect.options[catalogSortSelect.selectedIndex].text}` });
   activeFilterList.replaceChildren(...filters.map(({ key, label }) => {
     const chip = document.createElement('button');
     chip.className = 'active-filter-chip';
@@ -1094,7 +1094,9 @@ function renderCatalog() {
       ? 'Os filtros se aplicam aos resultados carregados.'
       : 'Período e ordenação se aplicam à página atual.';
   const catalogSource = isFavoritesView ? favoritePacks : globalSearchMode ? globalSearchPacks : discoveryView ? discoveryPacks : catalogPacks;
-  filteredCatalogPacks = sortPacks(catalogSource.filter((pack) => {
+  const searchView = globalSearchMode && !isFavoritesView;
+  catalogSortSelect.closest('.catalog-sort-field').classList.toggle('hidden', searchView);
+  const matchingPacks = catalogSource.filter((pack) => {
     const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
     const creator = pack.user?.display || pack.user?.username || '';
     const searchText = [pack.title, creator, ...genres].join(' ').toLocaleLowerCase();
@@ -1102,7 +1104,8 @@ function renderCatalog() {
     return ((!globalSearchMode || isFavoritesView) && query ? searchText.includes(query) : true)
       && (!selectedGenre || genres.some((genre) => genre.toLocaleLowerCase() === selectedGenre))
       && (!cutoff || (date && date.getTime() >= cutoff));
-  }));
+  });
+  filteredCatalogPacks = searchView ? matchingPacks : sortPacks(matchingPacks);
   const visiblePacks = isFavoritesView || globalSearchMode || discoveryView
     ? filteredCatalogPacks
     : filteredCatalogPacks.slice(0, visiblePackCount);
@@ -1110,7 +1113,6 @@ function renderCatalog() {
     globalSearchLoading || genreFilterLoading
     || (catalogRefreshInFlight && !catalogPacks.length && !isFavoritesView && !globalSearchMode)
   );
-  const searchView = globalSearchMode && !isFavoritesView;
   const hasSearchPacks = searchView && visiblePacks.length > 0;
   searchPackHeading.classList.toggle('hidden', !hasSearchPacks);
   catalogList.classList.toggle('search-pack-list', searchView);
@@ -1135,8 +1137,8 @@ function renderCatalog() {
   }
   catalogEmpty.textContent = globalSearchMode
     ? globalSearchCreators.length
-      ? `Nenhum pack encontrado para "${catalogSearchInput.value.trim()}". Para buscar por criador, selecione uma sugestão antes de pressionar Enter.`
-      : `Nenhum pack ou criador encontrado para "${catalogSearchInput.value.trim()}".`
+      ? `Nenhuma sample encontrada para "${catalogSearchInput.value.trim()}". Você pode abrir um perfil nas sugestões de criadores.`
+      : `Nenhuma sample encontrada para "${catalogSearchInput.value.trim()}".`
     : isFavoritesView && favoritePacks.length === 0
     ? 'Seus packs salvos aparecem aqui. Use o coração nos cards para guardar um pack.'
     : isFavoritesView
@@ -1153,16 +1155,16 @@ function renderCatalog() {
   catalogDescription.textContent = isFavoritesView
     ? 'Packs guardados localmente para encontrar depois.'
     : globalSearchMode
-      ? 'Pesquise packs e criadores em todo o catálogo público do WAVS.'
+      ? 'Pesquise samples e encontre os packs de origem no catálogo do WAVS.'
     : 'Explore packs novos, filtre por gênero e abra para ouvir as prévias.';
   if (globalSearchLoading) {
-    catalogStatus.innerHTML = loadingIndicatorMarkup(`Buscando packs e criadores para "${catalogSearchInput.value.trim()}" no WAVS…`);
+    catalogStatus.innerHTML = loadingIndicatorMarkup(`Buscando samples para "${catalogSearchInput.value.trim()}" no WAVS…`);
     catalogStatus.setAttribute('aria-busy', 'true');
   } else if (globalSearchError) {
     catalogStatus.textContent = globalSearchError;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (globalSearchMode) {
-    catalogStatus.textContent = `${filteredCatalogPacks.length} packs encontrados para "${catalogSearchInput.value.trim()}"${globalSearchWarning ? ` · ${globalSearchWarning}` : ''}`;
+    catalogStatus.textContent = `${(selectedGenre || cutoff ? sampleSearchList.searchResults?.length || 0 : globalSearchTotal).toLocaleString('pt-BR')} samples encontradas para "${catalogSearchInput.value.trim()}" · Em alta`;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (query && query.length < 2 && catalogView !== 'favorites') {
     catalogStatus.textContent = 'Digite pelo menos 2 caracteres para buscar no catálogo WAVS.';
@@ -1346,22 +1348,22 @@ async function searchWavsPacks(query, page = 1, append = false) {
   renderCatalog();
   renderCreatorSearchSuggestions();
   try {
-    const creator = append ? globalSearchCreator : null;
-    const result = await window.wavsResolver.searchPacks(query, page, creator);
+    const result = await window.wavsResolver.searchPacks(query, page);
     if (requestVersion !== globalSearchRequestVersion || catalogSearchInput.value.trim() !== query) return;
     if (!result.ok) throw new Error(result.message || 'Não consegui pesquisar no WAVS.');
     const newPacks = Array.isArray(result.packs) ? result.packs : [];
     const packsById = new Map((append ? globalSearchPacks : []).map((pack) => [String(pack.id), pack]));
     for (const pack of newPacks) {
-      if (pack?.id !== undefined && pack?.id !== null) packsById.set(String(pack.id), pack);
+      if (pack?.id !== undefined && pack?.id !== null) packsById.set(String(pack.id), packsById.get(String(pack.id)) || pack);
     }
     globalSearchPacks = [...packsById.values()];
-    const samplesById = new Map((append ? globalSearchSamples : []).map((sample) => [String(sample.id || sample.mp3), sample]));
+    const sampleId = (sample) => String(sample.id ?? (sample.mp3 || `${sample.pack_id}:${sample.title}`));
+    const samplesById = new Map((append ? globalSearchSamples : []).map((sample) => [sampleId(sample), sample]));
     for (const sample of Array.isArray(result.samples) ? result.samples : []) {
-      samplesById.set(String(sample.id || sample.mp3), sample);
+      if (!samplesById.has(sampleId(sample))) samplesById.set(sampleId(sample), sample);
     }
     globalSearchSamples = [...samplesById.values()];
-    globalSearchCreator = result.creator || globalSearchCreator;
+    globalSearchTotal = Number(result.total) || globalSearchSamples.length;
     globalSearchPage = Number(result.page) || page;
     globalSearchLastPage = Number(result.lastPage) || globalSearchPage;
     globalSearchWarning = result.warning || '';
@@ -1639,7 +1641,7 @@ function resetCatalogFilters() {
   globalSearchWarning = '';
   globalSearchPage = 0;
   globalSearchLastPage = 0;
-  globalSearchCreator = null;
+  globalSearchTotal = 0;
   globalSearchCreators = [];
   globalSearchCreatorsLoaded = false;
   creatorSuggestionsDismissed = true;
@@ -2708,7 +2710,7 @@ catalogSearchInput.addEventListener('input', () => {
   globalSearchWarning = '';
   globalSearchPage = 0;
   globalSearchLastPage = 0;
-  globalSearchCreator = null;
+  globalSearchTotal = 0;
   genreFilterLoading = false;
   genreFilterError = '';
   genreFilterId = '';
