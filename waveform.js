@@ -98,7 +98,8 @@
     const key = url + '|' + bars;
     if (memory.has(key)) return memory.get(key);
 
-    const cached = readCache(key);
+    const persistent = !url.startsWith('blob:');
+    const cached = persistent ? readCache(key) : null;
     if (cached && cached.length === bars) {
       memory.set(key, cached);
       return cached;
@@ -108,7 +109,7 @@
       const buffer = await fetchAudio(url);
       const audio = await getCtx().decodeAudioData(buffer);
       const peaks = computePeaks(audio, bars);
-      writeCache(key, peaks);
+      if (persistent) writeCache(key, peaks);
       return peaks;
     });
 

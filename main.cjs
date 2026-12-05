@@ -847,6 +847,46 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage) => {
   }
 });
 
+ipcMain.handle('find-preview-drums', async (_event, rawTempo, rawGenres, currentUrl) => {
+  const tempo = Number(rawTempo);
+  if (!Number.isFinite(tempo) || tempo < 30 || tempo > 420) return { ok: false, message: 'Enter a valid BPM to find matching drums.' };
+  const genres = new Set(Array.isArray(rawGenres) ? rawGenres.slice(0, 12).map((genre) => normalizeSearchText(genre)) : []);
+  try {
+    const pages = await Promise.allSettled([1, 2].map((page) => {
+      const params = new URLSearchParams({ search: 'drum loop', page: String(page), perpage: '50', order: 'relevancy' });
+      return apiRequest(`/api/sounds?${params}`);
+    }));
+    if (pages.every((page) => page.status === 'rejected')) throw pages[0].reason;
+    const candidates = new Map();
+    for (const page of pages) {
+      for (const sample of page.value?.samples?.data || []) {
+        if (sample.sample_type !== 'loop' || sample.mp3 === currentUrl) continue;
+        const instruments = sample.instruments || [];
+        if (!instruments.some((item) => normalizeSearchText(item?.instrument?.title || item?.title || item) === 'drums')) continue;
+        const bpm = Number(sample.tempo);
+        if (!Number.isFinite(bpm) || bpm <= 0) continue;
+        let url;
+        try { url = new URL(sample.mp3); } catch { continue; }
+        if (url.origin !== 'https://cdn.wavs.com' || url.username || url.password || !url.pathname.toLowerCase().endsWith('.mp3')) continue;
+        const alternatives = [bpm, bpm / 2, bpm * 2];
+        const distance = (value) => Math.abs(Math.log2(tempo / value));
+        const matchedTempo = alternatives.reduce((best, value) => distance(value) < distance(best) ? value : best);
+        if (distance(matchedTempo) > 0.35) continue;
+        const sameGenre = (sample.genres || []).some((item) => genres.has(normalizeSearchText(item?.genre?.title || item?.title || item)));
+        candidates.set(url.href, {
+          url: url.href, title: sample.title || 'WAVS drum loop', bpm, matchedTempo,
+          start: Math.max(0, Number(sample.loop_start_time) || 0),
+          end: Math.max(0, Number(sample.loop_end_time) || 0),
+          score: distance(matchedTempo) - (sameGenre ? 0.06 : 0)
+        });
+      }
+    }
+    return { ok: true, drums: [...candidates.values()].sort((a, b) => a.score - b.score).slice(0, 12) };
+  } catch {
+    return { ok: false, message: 'Could not load drum loops from WAVS.' };
+  }
+});
+
 ipcMain.handle('download-sample-preview', async (_event, url, title, tempo, author, folderName) => {
   try {
     const download = startSamplePreviewDownload(url, title, tempo, author, folderName);

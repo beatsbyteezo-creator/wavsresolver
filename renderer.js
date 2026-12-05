@@ -654,6 +654,7 @@ async function playPackHoverPreview(card) {
     activePackPreviewId = packId;
     activePackPreviewCard = card;
     bottomPlayerAudio.src = url;
+    window.PreviewTools.setTrack(null, url);
     bottomPlayerAudio.load();
     bottomPlayerTitle.textContent = `${pack.title || 'Pack WAVS'} · Prévia`;
     bottomPlayerSubtitle.textContent = creator;
@@ -1894,7 +1895,13 @@ function formatTime(seconds) {
   return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-window.RealWaveform.setFetcher((url) => window.wavsResolver.loadWaveformAudio(url));
+window.RealWaveform.setFetcher((url) => url.startsWith('blob:')
+  ? fetch(url).then((response) => response.arrayBuffer())
+  : window.wavsResolver.loadWaveformAudio(url));
+document.addEventListener('preview-effects-source', (event) => {
+  mountWaveform(bottomPlayerWaveform, event.detail);
+  updateBottomPlayer();
+});
 
 function waveformColors() {
   const isLight = document.body.dataset.theme === 'light';
@@ -2084,6 +2091,7 @@ function stopBottomPlayer() {
   bottomPlayerAudio.pause();
   bottomPlayerAudio.loop = false;
   bottomPlayerAudio.removeAttribute('src');
+  window.PreviewTools.setTrack(null);
   bottomPlayerAudio.load();
   activeSampleIndex = -1;
   if (!bottomPlayer.classList.contains('hidden')) {
@@ -2131,9 +2139,10 @@ async function playSample(index) {
     author: sample.user_display || sample.user_username || pack.user?.display || pack.user?.username || ''
   })) bottomPlayerDownload.dataset[key] = String(value);
 
-  if (isNewSample || bottomPlayerAudio.src !== sample.mp3) {
+  if (isNewSample || !window.PreviewTools.isTrack(sample.mp3)) {
     bottomPlayerAudio.pause();
     bottomPlayerAudio.src = sample.mp3;
+    window.PreviewTools.setTrack(sample);
     bottomPlayerAudio.load();
     mountWaveform(bottomPlayerWaveform, sample.mp3);
   }

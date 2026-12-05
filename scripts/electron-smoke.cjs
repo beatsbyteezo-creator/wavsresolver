@@ -57,6 +57,9 @@ async function checkApp() {
   for (const [channel, value] of Object.entries(fixed)) ipcMain.handle(channel, () => value);
   let waveformRequests = 0;
   ipcMain.handle('load-waveform-audio', () => { waveformRequests += 1; return waveformFixture(); });
+  ipcMain.handle('find-preview-drums', () => ({
+    ok: true, drums: [{ url: 'https://cdn.wavs.com/drums.mp3', title: 'Bateria de teste', bpm: 120, matchedTempo: 120, start: 0, end: 1 }]
+  }));
   ipcMain.handle('load-new-packs', () => catalog(snapshot, 1));
   ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
     ? { ok: false, message: 'Sem conexão no catálogo' }
@@ -89,6 +92,44 @@ async function checkApp() {
   })()`);
   assert.deepEqual(logos, Array.from({ length: 4 }, () => ['wavs.png', 256]));
   await until("catalogPacks[0]?.id === '1' && discoveryPacks[0]?.id === '1' && !catalogRefreshInFlight && !genreFilterLoading");
+  const audioEffects = await run(`(async () => {
+    const input = await PreviewAudio.decode('https://cdn.wavs.com/effects-fixture.mp3');
+    const defaults = { originalTempo: 120, tempo: 120, semitones: 0, half: 'off', reverse: false, duck: 0, drum: null };
+    const render = async (settings) => new DataView(await (await PreviewAudio.render(input, { ...defaults, ...settings }, async () => input)).arrayBuffer());
+    const original = await render({});
+    const reverse = await render({ reverse: true });
+    const tempo = await render({ tempo: 90 });
+    const pitch = await render({ semitones: 5 });
+    const half = await render({ half: 'whole' });
+    const grid = await render({ half: 'grid' });
+    const duck = await render({ duck: 0.8 });
+    const chop = await render({ order: [4, 3, 2, 1] });
+    const drums = await render({ drum: { url: 'test', start: 0, end: 1, matchedTempo: 120 }, drumLevel: 0.4 });
+    const frames = (wav) => wav.getUint32(40, true) / 2;
+    const values = (wav) => Array.from({ length: frames(wav) }, (_, i) => wav.getInt16(44 + i * 2, true));
+    const dry = values(original);
+    const changed = (wav) => values(wav).some((value, i) => value !== dry[i]);
+    const crossings = (wav) => {
+      const pcm = values(wav);
+      let count = 0;
+      for (let i = 12000; i < 21600; i++) if (pcm[i - 1] < 0 && pcm[i] >= 0) count++;
+      return count;
+    };
+    const originalFrequency = crossings(original);
+    return {
+      tempo: frames(tempo), pitch: frames(pitch), half: frames(half), grid: frames(grid),
+      nonSilent: [tempo, pitch, half, grid].every((wav) => values(wav).some((value) => Math.abs(value) > 1000)),
+      tempoKeepsPitch: Math.abs(crossings(tempo) / originalFrequency - 1) < 0.08,
+      transposed: Math.abs(crossings(pitch) / originalFrequency - 2 ** (5 / 12)) < 0.08,
+      reversed: values(reverse).every((value, i) => value === dry[dry.length - 1 - i]),
+      altered: [pitch, grid, duck, chop, drums].every(changed)
+    };
+  })()`);
+  assert.deepEqual(audioEffects, {
+    tempo: 64000, pitch: 48000, half: 96000, grid: 48000, nonSilent: true, tempoKeepsPitch: true,
+    transposed: true, reversed: true, altered: true
+  });
+  waveformRequests = 0;
   if (process.env.WAVS_SMOKE_APP) {
     console.log('Electron: as imagens e o catálogo inicial carregaram do app.asar.');
     return;
@@ -143,6 +184,35 @@ async function checkApp() {
   win.webContents.send('download-finished', { downloadId: sampleUrl, filename: 'Sample.mp3', state: 'completed' });
   await until("downloadQueueList.textContent.includes('Concluído')");
   assert.equal(downloadAttempts, 2);
+
+  await run(`(() => {
+    showBottomPlayer();
+    PreviewTools.setTrack({ mp3: ${JSON.stringify(sampleUrl)}, tempo: 120, key_value: 'C', sample_type: 'loop' });
+    bottomPlayerAudio.src = ${JSON.stringify(sampleUrl)};
+    bottomPlayerDownload.dataset.url = ${JSON.stringify(sampleUrl)};
+    document.querySelector('[data-player-tool="tempo"]').click();
+    document.querySelector('#player-tool-options input[type="number"]').value = 90;
+    document.querySelector('#player-tool-options button').click();
+  })()`);
+  await until("bottomPlayerAudio.src.startsWith('blob:') && Math.abs(bottomPlayerAudio.duration - 4 / 3) < .01");
+  assert.equal(await run("document.querySelector('[data-player-tool=tempo]').textContent"), '90 BPM');
+  assert.equal(await run('bottomPlayerDownload.dataset.url'), sampleUrl);
+  await run(`(() => {
+    document.querySelector('[data-player-tool=reverse]').click();
+  })()`);
+  await until("document.querySelector('[data-player-tool=reverse]').getAttribute('aria-pressed') === 'true'");
+  await run("document.querySelector('[data-player-tool=drums]').click()");
+  await until("document.querySelector('#player-tool-options select')?.options.length === 1");
+  await run("Array.from(document.querySelectorAll('#player-tool-options button')).find(button => button.textContent === 'Apply').click()");
+  await until("document.querySelector('[data-player-tool=drums]').classList.contains('is-active')");
+  await run("document.querySelector('[data-player-tool=drums]').click(); document.querySelector('#player-tool-options button').click()");
+  await until("!document.querySelector('[data-player-tool=drums]').classList.contains('is-active')");
+  await run("document.querySelector('[data-player-tool=reverse]').click()");
+  await until("document.querySelector('[data-player-tool=reverse]').getAttribute('aria-pressed') === 'false'");
+  await run("document.querySelector('[data-player-tool=tempo]').click(); document.querySelector('#player-tool-options button:nth-of-type(2)').click()");
+  await until(`bottomPlayerAudio.src === ${JSON.stringify(sampleUrl)}`);
+  await run('stopBottomPlayer()');
+  assert.equal(await run("document.querySelector('[data-player-tool=reverse]').disabled"), true);
 }
 
 app.whenReady().then(checkApp).then(() => {

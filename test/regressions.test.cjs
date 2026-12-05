@@ -28,6 +28,7 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
     currentPack: { pack: {} },
     activeSampleIndex: 0,
     activePackPreviewId: null,
+    window: { PreviewTools: { isTrack: () => true } },
     stopPackHoverPreview() {},
     bottomPlayerAudio: audio,
     showBottomPlayer() {},
@@ -112,7 +113,7 @@ test('a busca usa a ordem Em alta e deriva os packs das samples, mesmo se os cri
     throw new Error('Endpoint inesperado: ' + url);
   };
   const matching = section('main.cjs', 'function normalizeSearchText(', 'function uniqueDownloadPath(');
-  const handler = section('main.cjs', "ipcMain.handle('search-packs'", "ipcMain.handle('download-sample-preview'");
+  const handler = section('main.cjs', "ipcMain.handle('search-packs'", "ipcMain.handle('find-preview-drums'");
   vm.runInNewContext(matching + handler, { ipcMain, apiRequest, URL, URLSearchParams });
   const result = await search(null, 'kick', 1);
   assert.equal(result.ok, true);

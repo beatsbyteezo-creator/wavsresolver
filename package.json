@@ -28,11 +28,14 @@
       "preload.cjs",
       "renderer.js",
       "waveform.js",
+      "player-audio.js",
+      "player-tools.js",
       "index.html",
       "styles.css",
       "fonts/**",
       "wavs.ico",
       "wavs.png",
+      "LICENSE-Signalsmith.txt",
       "README.txt",
       "!Downloads/**",
       "!release/**"
@@ -70,6 +73,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "signalsmith-stretch": "1.3.2"
   }
 }

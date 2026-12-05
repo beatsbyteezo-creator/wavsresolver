@@ -5,10 +5,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; media-src https:; connect-src 'self' https://cdn.wavs.com; style-src 'self'; script-src 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; media-src https: blob:; connect-src 'self' blob: https://cdn.wavs.com; style-src 'self'; script-src 'self' 'wasm-unsafe-eval';">
   <title>WavsResolver</title>
   <link rel="stylesheet" href="styles.css">
   <script src="waveform.js" defer></script>
+  <script src="player-audio.js" defer></script>
+  <script src="player-tools.js" defer></script>
   <script src="renderer.js" defer></script>
 </head>
 <body data-theme="dark">
@@ -108,6 +110,19 @@
     </section>
   </div>
   <aside id="bottom-player" class="bottom-player hidden" aria-label="Player de prévia">
+    <section id="player-tools" class="player-tools" lang="en" aria-label="Audio tools">
+      <div class="player-tools-bar">
+        <button type="button" data-player-tool="tempo" aria-expanded="false" aria-controls="player-tool-options">BPM</button>
+        <button type="button" data-player-tool="key" aria-expanded="false" aria-controls="player-tool-options">Key</button>
+        <button type="button" data-player-tool="half" aria-expanded="false" aria-controls="player-tool-options">Half Time</button>
+        <button type="button" data-player-tool="reverse" aria-pressed="false">Reverse</button>
+        <button type="button" data-player-tool="duck" aria-expanded="false" aria-controls="player-tool-options">Ducking</button>
+        <button type="button" data-player-tool="chop" aria-expanded="false" aria-controls="player-tool-options">Chop</button>
+        <button type="button" data-player-tool="drums" aria-expanded="false" aria-controls="player-tool-options">Add drums</button>
+      </div>
+      <p id="player-tool-status" class="player-tool-status" role="status" hidden></p>
+    </section>
+    <section id="player-tool-options" class="player-tool-options" lang="en" aria-label="Tool options" hidden></section>
     <div class="bottom-player-track">
       <img id="bottom-player-cover" class="bottom-player-cover hidden" alt="">
       <div id="bottom-player-cover-fallback" class="bottom-player-cover bottom-player-cover-fallback">W</div>
