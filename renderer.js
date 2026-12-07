@@ -18,6 +18,7 @@ const appUpdateKicker = document.querySelector('#app-update-kicker');
 const appUpdateMessage = document.querySelector('#app-update-message');
 const appUpdateProgress = document.querySelector('#app-update-progress');
 const appUpdateProgressWrap = document.querySelector('#app-update-progress-wrap');
+const appUpdateProgressText = document.querySelector('#app-update-progress-text');
 const appUpdateSignal = document.querySelector('.app-update-signal');
 const appLayout = document.querySelector('.app-layout');
 const sampleSearchResults = document.querySelector('#sample-search-results');
@@ -3238,6 +3239,12 @@ function openCatalogAfterUpdateCheck() {
   loadDiscoveryPacks('all', 'Todos os packs');
 }
 
+const downloadsUpdateNotes = [
+  '- Tela de Downloads com botões alinhados, busca e ordenação por data, nome ou BPM',
+  '- Mostra tamanho, data, hora do download e BPM quando identificado',
+  '- Prévia da música baixada no painel da lista e arraste o arquivo pelo ícone da linha'
+].join('\n');
+
 function renderAppUpdateStatus(data) {
   const previousState = appUpdateState;
   appUpdateState = data.state;
@@ -3263,28 +3270,29 @@ function renderAppUpdateStatus(data) {
   appUpdateTitle.textContent = 'Atualização obrigatória';
   appUpdateNotesPanel.classList.remove('hidden');
   appUpdateNotesHeading.textContent = 'Novidades';
-  if (typeof data.releaseNotes === 'string' && data.releaseNotes !== appUpdateNotes.dataset.releaseNotes) {
-    appUpdateNotes.innerHTML = formatReleaseNotes(data.releaseNotes);
-    appUpdateNotes.dataset.releaseNotes = data.releaseNotes;
+  const notes = data.version === '1.2.37' ? downloadsUpdateNotes : data.releaseNotes;
+  if (typeof notes === 'string' && notes !== appUpdateNotes.dataset.releaseNotes) {
+    appUpdateNotes.innerHTML = formatReleaseNotes(notes);
+    appUpdateNotes.dataset.releaseNotes = notes;
   }
 
   const percent = installing || installFailed ? 100 : Math.max(0, Math.min(100, Number(data.percent) || 0));
   appUpdateSignal.style.setProperty('--update-scale', String(percent / 100));
   if (data.state === 'download-started') appUpdateProgress.removeAttribute('value');
   else appUpdateProgress.value = percent;
-  appUpdateProgress.classList.toggle('hidden', !busy && !downloadFailed && !installFailed);
-  appUpdateProgressWrap.classList.remove('hidden');
+  appUpdateProgressWrap.classList.toggle('hidden', !busy);
+  appUpdateProgressText.textContent = data.state === 'download-started' ? 'Preparando o download…' : `${Math.round(percent)}%`;
   appUpdateMessage.textContent = data.message || (manual ? 'Instale a versão mais recente pelo GitHub para entrar no app.'
     : installing ? 'Instalando a atualização e reiniciando…'
     : installFailed ? 'A instalação falhou. Tente novamente para continuar.'
     : downloadFailed ? 'O download falhou. Tente novamente para continuar.'
-    : data.state === 'progress' ? 'Baixando a atualização · ' + Math.round(percent) + '%'
-    : downloading ? 'Preparando o download da atualização…'
+    : downloading ? 'Aguarde enquanto baixamos a atualização.'
     : 'Atualize para continuar usando o WavsResolver.');
 
-  appUpdateNowButton.classList.toggle('hidden', busy);
   appUpdateNowButton.disabled = busy;
   appUpdateNowButton.textContent = manual ? 'Abrir GitHub'
+    : installing ? 'Instalando...'
+    : downloading ? 'Baixando...'
     : downloadFailed || installFailed ? 'Tentar novamente' : 'Atualizar agora';
   if (previousState !== data.state || !appUpdateCard.contains(document.activeElement)) {
     (busy ? appUpdateCard : appUpdateNowButton).focus();
@@ -3295,23 +3303,25 @@ window.wavsResolver.onAppUpdateStatus(renderAppUpdateStatus);
 openCatalogAfterUpdateCheck();
 appUpdateNowButton.addEventListener('click', async () => {
   if (appUpdateNowButton.disabled) return;
-  appUpdateNowButton.disabled = true;
   const state = appUpdateState;
+  const manual = state === 'manual';
+  const pending = state === 'install-error' ? 'downloaded' : 'download-started';
+  if (manual) appUpdateNowButton.disabled = true;
+  else renderAppUpdateStatus({ state: pending });
   try {
-    if (state === 'manual') {
+    if (manual) {
       await window.wavsResolver.openAppUpdateRelease();
     } else {
       const result = await window.wavsResolver.downloadAppUpdate();
-      if (!result?.ok && appUpdateState !== 'download-error') {
-        throw new Error(result?.message || 'Não foi possível iniciar a atualização.');
-      }
+      if (!result?.ok) throw new Error('Não foi possível iniciar a atualização.');
     }
-  } catch (error) {
-    appUpdateMessage.textContent = error.message || 'Não foi possível continuar. Tente novamente.';
-    appUpdateProgressWrap.classList.remove('hidden');
-    appUpdateProgress.classList.add('hidden');
+  } catch {
+    if (manual) appUpdateMessage.textContent = 'Não foi possível abrir o GitHub. Tente novamente.';
+    else if (appUpdateState === pending || appUpdateState === 'progress') {
+      renderAppUpdateStatus({ state: state === 'install-error' ? 'install-error' : 'download-error' });
+    }
   } finally {
-    if (appUpdateState === state) appUpdateNowButton.disabled = false;
+    if (manual && appUpdateState === state) appUpdateNowButton.disabled = false;
   }
 });
 document.addEventListener('keydown', (event) => {

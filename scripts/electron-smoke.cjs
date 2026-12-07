@@ -78,7 +78,13 @@ async function checkApp() {
     return id === 999 ? { ok: false, message: 'Pack indisponível' }
       : { ok: true, packId: id, pack: pack(id), samples: [{ id: 'sample', title: 'Sample', mp3: sampleUrl }] };
   });
-  ipcMain.handle('download-app-update', () => {
+  let updateAttempts = 0;
+  ipcMain.handle('download-app-update', async () => {
+    updateAttempts++;
+    if (updateAttempts === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      return { ok: false };
+    }
     win.webContents.send('app-update-status', { state: 'progress', percent: 40 });
     return { ok: true };
   });
@@ -158,10 +164,23 @@ async function checkApp() {
     return;
   }
 
-  win.webContents.send('app-update-status', { state: 'available', version: '1.2.25', releaseNotes: 'Notas de teste' });
+  win.webContents.send('app-update-status', { state: 'available', version: '1.2.37', releaseNotes: 'Notas antigas' });
   await until("!appUpdateOverlay.classList.contains('hidden') && appLayout.inert");
+  assert.deepEqual(await run("[...appUpdateNotes.querySelectorAll('li')].map(item => item.textContent)"), [
+    'Tela de Downloads com botões alinhados, busca e ordenação por data, nome ou BPM',
+    'Mostra tamanho, data, hora do download e BPM quando identificado',
+    'Prévia da música baixada no painel da lista e arraste o arquivo pelo ícone da linha'
+  ]);
+  assert.ok(await run("appUpdateMessage.parentElement === appUpdateNowButton.parentElement && getComputedStyle(appUpdateMessage.parentElement).alignItems === 'center'"));
+  assert.ok(await run("appUpdateNowButton.click(); appUpdateNowButton.click(); appUpdateNowButton.disabled && appUpdateNowButton.textContent === 'Baixando...' && !appUpdateProgressWrap.classList.contains('hidden')"));
+  await until("appUpdateNowButton.textContent === 'Tentar novamente' && !appUpdateNowButton.disabled");
+  assert.equal(updateAttempts, 1);
+  assert.match(await run('appUpdateMessage.textContent'), /O download falhou/);
   await run('appUpdateNowButton.click()');
   await until("appUpdateProgress.value === 40 && appUpdateOverlay.dataset.state === 'progress'");
+  assert.equal(await run('appUpdateProgressText.textContent'), '40%');
+  win.webContents.send('app-update-status', { state: 'downloaded', version: '1.2.37' });
+  await until("appUpdateNowButton.textContent === 'Instalando...' && appUpdateNowButton.disabled && appUpdateProgressText.textContent === '100%'");
   win.webContents.send('app-update-status', { state: 'applied' });
   await until("appUpdateOverlay.classList.contains('hidden') && !appLayout.inert");
   await run('document.querySelector("#nav-explore").click()');

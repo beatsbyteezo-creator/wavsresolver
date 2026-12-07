@@ -121,8 +121,14 @@
         <div class="app-update-signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </header>
       <div class="app-update-notes hidden"><h3 id="app-update-notes-heading">Novidades</h3><div id="app-update-notes-text" class="app-update-notes-content" tabindex="0"></div></div>
-      <div id="app-update-progress-wrap" class="app-update-progress-wrap"><progress aria-label="Progresso do download da atualização" id="app-update-progress" max="100"></progress><p id="app-update-message" aria-live="polite">Atualize para continuar usando o WavsResolver.</p></div>
-      <div class="app-update-actions"><button id="app-update-now" class="app-update-now hidden" type="button">Atualizar agora</button></div>
+      <div id="app-update-progress-wrap" class="app-update-progress-wrap hidden">
+        <progress aria-label="Progresso do download da atualização" id="app-update-progress" max="100"></progress>
+        <p id="app-update-progress-text"></p>
+      </div>
+      <div class="app-update-actions">
+        <p id="app-update-message" aria-live="polite">Atualize para continuar usando o WavsResolver.</p>
+        <button id="app-update-now" class="app-update-now" type="button">Atualizar agora</button>
+      </div>
     </section>
   </div>
   <aside id="bottom-player" class="bottom-player hidden" aria-label="Player de prévia">
