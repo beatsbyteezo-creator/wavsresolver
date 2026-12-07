@@ -10,8 +10,8 @@ window.PreviewAudio = (() => {
     return decoder.decodeAudioData(data);
   }
 
-  function bufferLike(input, length = input.length) {
-    return new AudioBuffer({ numberOfChannels: input.numberOfChannels, length, sampleRate });
+  function bufferLike(input, length = input.length, channels = input.numberOfChannels) {
+    return new AudioBuffer({ numberOfChannels: channels, length, sampleRate });
   }
 
   function reverse(input) {
@@ -81,10 +81,10 @@ window.PreviewAudio = (() => {
 
   function mix(input, tempo, duck, drum, drumLevel) {
     if (!duck && !drum) return input;
-    const output = bufferLike(input);
+    const output = bufferLike(input, input.length, Math.max(input.numberOfChannels, drum?.numberOfChannels || 0));
     const beat = tempo ? 60 / tempo * sampleRate : 1;
     for (let channel = 0; channel < output.numberOfChannels; channel++) {
-      const source = input.getChannelData(channel);
+      const source = input.getChannelData(Math.min(channel, input.numberOfChannels - 1));
       const drums = drum?.getChannelData(Math.min(channel, drum.numberOfChannels - 1));
       const target = output.getChannelData(channel);
       for (let index = 0; index < source.length; index++) {
@@ -135,10 +135,13 @@ window.PreviewAudio = (() => {
     let drumLoop = null;
     if (drumAudio) {
       const start = Math.min(drumAudio.length - 1, Math.round(drum.start * sampleRate));
-      const end = Math.min(drumAudio.length, Math.round(drum.end * sampleRate)) || drumAudio.length;
-      const loop = bufferLike(drumAudio, Math.max(1, end - start));
+      const markedEnd = Math.round(drum.end * sampleRate);
+      const end = markedEnd > start ? Math.min(drumAudio.length, markedEnd) : drumAudio.length;
+      const framesPerBeat = sampleRate * 60 / drum.matchedTempo;
+      const beats = Math.max(1, Math.round((end - start) / framesPerBeat));
+      const loop = bufferLike(drumAudio, Math.round(beats * framesPerBeat));
       for (let channel = 0; channel < loop.numberOfChannels; channel++) {
-        loop.copyToChannel(drumAudio.getChannelData(channel).subarray(start, end), channel);
+        loop.copyToChannel(drumAudio.getChannelData(channel).subarray(start, Math.min(end, start + loop.length)), channel);
       }
       drumLoop = await stretch(loop, mixTempo / drum.matchedTempo, 0);
     }

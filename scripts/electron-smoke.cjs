@@ -129,6 +129,23 @@ async function checkApp() {
     tempo: 64000, pitch: 48000, half: 96000, grid: 48000, nonSilent: true, tempoKeepsPitch: true,
     transposed: true, reversed: true, altered: true
   });
+  const drumMix = await run(`(async () => {
+    const sample = new AudioBuffer({ numberOfChannels: 1, length: 480000, sampleRate: 48000 });
+    const drum = new AudioBuffer({ numberOfChannels: 2, length: 196800, sampleRate: 48000 });
+    drum.getChannelData(0)[0] = 0.8;
+    drum.getChannelData(1)[100] = 0.6;
+    const settings = { originalTempo: 120, tempo: 120, semitones: 0, half: 'off', duck: 0,
+      drum: { url: 'test', start: 0, end: 0, matchedTempo: 120 }, drumLevel: 1 };
+    const wav = new DataView(await (await PreviewAudio.render(sample, settings, async () => drum)).arrayBuffer());
+    const hits = [[], []];
+    for (let frame = 0; frame < wav.getUint32(40, true) / 4; frame++) {
+      for (let channel = 0; channel < 2; channel++) {
+        if (wav.getInt16(44 + frame * 4 + channel * 2, true) > 10000) hits[channel].push(frame);
+      }
+    }
+    return { channels: wav.getUint16(22, true), hits };
+  })()`);
+  assert.deepEqual(drumMix, { channels: 2, hits: [[0, 192000, 384000], [100, 192100, 384100]] });
   waveformRequests = 0;
   if (process.env.WAVS_SMOKE_APP) {
     console.log('Electron: as imagens e o catálogo inicial carregaram do app.asar.');
