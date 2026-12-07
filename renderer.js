@@ -387,8 +387,12 @@ document.addEventListener('error', (event) => {
     image.classList.add('hidden');
     bottomPlayerCoverFallback.classList.remove('hidden');
   } else if (image.classList.contains('catalog-cover')) {
-    image.remove();
+    if (image.hasAttribute('srcset') && image.currentSrc !== image.src) {
+      image.removeAttribute('srcset');
+      return;
+    }
     image.closest('.catalog-media')?.classList.add('cover-unavailable');
+    image.remove();
   } else if (image.classList.contains('featured-cover')) {
     image.replaceWith(Object.assign(document.createElement('div'), { className: 'featured-art-fallback', textContent: 'W' }));
   } else if (image.classList.contains('pack-cover')) {
@@ -580,7 +584,14 @@ function creatorAvatarUrl(creator) {
   return raw.startsWith('images/') ? `https://cdn.wavs.com/${raw}` : '';
 }
 
-function packCardMarkup(pack, { recent = false } = {}) {
+function catalogCoverSources(cover, compact) {
+  if (!/^https:\/\/cdn\.shortpixel\.ai\/client\/[^/]*\bw_400\/https:\/\/cdn\.wavs\.com\/images\//i.test(cover)) return '';
+  const variants = [160, 256, 320, 400].map((size) => `${cover.replace('w_400/', `w_${size}/`)} ${size}w`);
+  const sizes = compact ? '175px' : '(max-width: 760px) 46vw, 265px';
+  return ` srcset="${escapeHtml(variants.join(', '))}" sizes="${sizes}"`;
+}
+
+function packCardMarkup(pack, { recent = false, compact = recent } = {}) {
   const cover = catalogCoverUrl(pack);
   const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
   const creator = pack.user?.display || pack.user?.username || 'Criador WAVS';
@@ -588,13 +599,13 @@ function packCardMarkup(pack, { recent = false } = {}) {
   const isNew = releaseDate && Date.now() >= releaseDate.getTime() && Date.now() - releaseDate.getTime() <= 7 * 24 * 60 * 60 * 1000;
   const age = formatRelativeReleaseTime(pack);
   const coverMarkup = cover
-    ? `<img class="catalog-cover" src="${escapeHtml(cover)}" alt="" loading="lazy">`
+    ? `<img class="catalog-cover" src="${escapeHtml(cover)}" alt="" width="400" height="400" loading="lazy" decoding="async"${catalogCoverSources(cover, compact)}>`
     : '<div class="catalog-cover catalog-cover-empty"><span>W</span></div>';
   const creatorId = pack.user?.id ?? '';
   const creatorUsername = pack.user?.username ?? '';
   const creatorAvatar = creatorAvatarUrl(pack.user);
   const creatorAvatarMarkup = creatorAvatar
-    ? `<img class="catalog-creator-avatar" src="${escapeHtml(creatorAvatar)}" alt="" loading="lazy">`
+    ? `<img class="catalog-creator-avatar" src="${escapeHtml(creatorAvatar)}" alt="" width="28" height="28" loading="lazy" decoding="async">`
     : '<span class="catalog-creator-avatar catalog-creator-avatar-fallback" aria-hidden="true">W</span>';
   const saved = favoritePacks.some((favorite) => String(favorite.id) === String(pack.id));
   const sampleCount = pack.audio_count == null ? 'Pack WAVS' : `${Number(pack.audio_count || 0)} samples`;
@@ -919,12 +930,13 @@ function observeHomePackCard(card) {
 function renderPackCards(container, packs, { reveal = false, skeleton = false, recent = false } = {}) {
   const previous = new Map([...container.children].filter((card) => card.dataset.packId).map((card) => [card.dataset.packId, card]));
   const rendered = new Set();
+  const compact = recent || container.classList.contains('search-pack-list');
   let index = 0;
   for (const pack of packs) {
     const id = String(pack.id);
     if (rendered.has(id)) continue;
     rendered.add(id);
-    const markup = packCardMarkup(pack, { recent });
+    const markup = packCardMarkup(pack, { recent, compact });
     const oldCard = previous.get(id);
     let card = oldCard;
     if (card?.packMarkup !== markup) {
@@ -1032,7 +1044,14 @@ for (const arrow of searchPackArrows) {
     behavior: 'smooth'
   }));
 }
-catalogList.addEventListener('scroll', updateSearchPackArrows);
+let searchPackArrowsFrame = 0;
+catalogList.addEventListener('scroll', () => {
+  if (searchPackArrowsFrame) return;
+  searchPackArrowsFrame = requestAnimationFrame(() => {
+    searchPackArrowsFrame = 0;
+    updateSearchPackArrows();
+  });
+}, { passive: true });
 new ResizeObserver(updateSearchPackArrows).observe(catalogList);
 
 function refreshSearchSampleRows() {
@@ -2211,7 +2230,7 @@ function renderSample(sample, pack, index, searchResult = false) {
   const author = sample.user_display || sample.user_username || pack.user?.display || pack.user?.username || '';
   const cover = coverUrl(pack);
   const coverMarkup = cover
-    ? `<img class="sample-cover" src="${escapeHtml(cover)}" alt="" loading="lazy">`
+    ? `<img class="sample-cover" src="${escapeHtml(cover)}" alt="" width="46" height="46" loading="lazy" decoding="async">`
     : '<span class="sample-cover sample-cover-fallback" aria-hidden="true">W</span>';
   const waveform = sample.mp3
      ? `<canvas class="sample-waveform waveform-loading" data-url="${escapeHtml(sample.mp3)}" data-sample-index="${index}" role="slider" aria-label="Posição da prévia da sample" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true" tabindex="-1"></canvas>`
@@ -3073,7 +3092,7 @@ bottomPlayerAudio.addEventListener('play', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('pause', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('ended', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('loadedmetadata', updateBottomPlayer);
-bottomPlayerAudio.addEventListener('timeupdate', updateBottomPlayer);
+bottomPlayerAudio.addEventListener('seeked', updateBottomPlayer);
 bottomPlayerAudio.addEventListener('error', () => setDownloadStatus('Esta prévia MP3 está indisponível.'));
 bottomPlayerWaveform.addEventListener('keydown', (event) => {
   if (!Number.isFinite(bottomPlayerAudio.duration) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;

@@ -3967,3 +3967,22 @@ body[data-theme="light"] .player-tools-bar button:is(.is-active, [aria-expanded=
 @media (max-width: 800px) {
   body.player-active { --player-dock-reserved-height: 236px; }
 }
+
+/* Let Chromium skip layout and paint outside the scrollport without removing list items. */
+.catalog-list .catalog-card:not(:hover):not(:focus-within),
+.sample-search-results .sample:not(:hover):not(:focus-within) {
+  content-visibility: auto;
+}
+.catalog-list .catalog-card { contain-intrinsic-block-size: auto 305px; }
+.catalog-list.search-pack-list .catalog-card { contain-intrinsic-block-size: auto 236px; }
+.sample-search-results .sample { contain-intrinsic-block-size: auto 68px; }
+@media (max-width: 760px) {
+  .sample-search-results .sample { contain-intrinsic-block-size: auto 105px; }
+}
+
+.catalog-media-shell :is(.catalog-preview-button, .favorite-pack-button, .catalog-arrow, .catalog-badge),
+.sample-list :is(.sample-play, .sample-download),
+.download-queue-row .destination-button {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

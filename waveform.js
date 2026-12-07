@@ -17,8 +17,17 @@
 
   const memory = new Map();
   const queue = [];
+  const visibilityObservers = new Map();
+  const resizeCallbacks = new Map();
+  let canvasResizeObserver;
   let running = 0;
   let audioCtx = null;
+
+  root.document?.addEventListener('visibilitychange', () => {
+    if (root.document.visibilityState === 'visible') {
+      for (const resize of resizeCallbacks.values()) resize();
+    }
+  });
 
   let fetchAudio = async (url) => {
     const res = await fetch(url);
@@ -128,14 +137,29 @@
     }
   }
 
-  function draw(canvas, peaks, progress, opts) {
+  function waveformShape(peaks, w, h, o) {
+    const shape = new root.Path2D();
+    const count = Math.max(1, Math.floor((w + o.gap) / (o.barWidth + o.gap)));
+    const total = peaks.length;
+    for (let i = 0; i < count; i++) {
+      const from = Math.floor((i / count) * total);
+      const to = Math.min(total, Math.max(from + 1, Math.floor(((i + 1) / count) * total)));
+      let value = 0;
+      for (let k = from; k < to; k++) value = Math.max(value, peaks[k]);
+      const barHeight = Math.max(o.minHeight, value * h * 0.92);
+      shape.roundRect(i * (o.barWidth + o.gap), (h - barHeight) / 2, o.barWidth, barHeight, o.barWidth / 2);
+    }
+    return { shape, count };
+  }
+
+  function draw(canvas, peaks, progress, opts, size, cachedShape) {
     const o = Object.assign(
       { played: '#ffffff', idle: 'rgba(255,255,255,0.35)', barWidth: 3, gap: 2, minHeight: 2 },
       opts
     );
     const dpr = root.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = size ? size.width : canvas.clientWidth;
+    const h = size ? size.height : canvas.clientHeight;
     if (!w || !h) return;
 
     const width = Math.round(w * dpr);
@@ -147,48 +171,83 @@
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const count = Math.max(1, Math.floor((w + o.gap) / (o.barWidth + o.gap)));
-    const total = peaks.length;
-
-    for (let i = 0; i < count; i++) {
-      const from = Math.floor((i / count) * total);
-      const to = Math.max(from + 1, Math.floor(((i + 1) / count) * total));
-      let v = 0;
-      for (let k = from; k < to && k < total; k++) if (peaks[k] > v) v = peaks[k];
-
-      const barH = Math.max(o.minHeight, v * h * 0.92);
-      const x = i * (o.barWidth + o.gap);
-      const y = (h - barH) / 2;
-      g.fillStyle = i / count < progress ? o.played : o.idle;
-
-      if (g.roundRect) {
-        g.beginPath();
-        g.roundRect(x, y, o.barWidth, barH, o.barWidth / 2);
-        g.fill();
-      } else {
-        g.fillRect(x, y, o.barWidth, barH);
-      }
+    const geometry = cachedShape || waveformShape(peaks, w, h, o);
+    const boundary = Math.ceil(progress * geometry.count) * (o.barWidth + o.gap);
+    g.fillStyle = boundary ? o.played : o.idle;
+    if (boundary <= 0 || boundary >= w) {
+      g.fill(geometry.shape);
+      return;
     }
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, boundary, h);
+    g.clip();
+    g.fill(geometry.shape);
+    g.restore();
+    g.save();
+    g.beginPath();
+    g.rect(boundary, 0, w - boundary, h);
+    g.clip();
+    g.fillStyle = o.idle;
+    g.fill(geometry.shape);
+    g.restore();
+  }
+
+  function observeVisibility(canvas, scrollRoot, change) {
+    let group = visibilityObservers.get(scrollRoot);
+    if (!group) {
+      const callbacks = new Map();
+      const observer = new root.IntersectionObserver((entries) => {
+        for (const entry of entries) callbacks.get(entry.target)?.(entry.isIntersecting);
+      }, { root: scrollRoot });
+      group = { observer, callbacks };
+      visibilityObservers.set(scrollRoot, group);
+    }
+    group.callbacks.set(canvas, change);
+    group.observer.observe(canvas);
+    return () => {
+      group.observer.unobserve(canvas);
+      group.callbacks.delete(canvas);
+      if (!group.callbacks.size) {
+        group.observer.disconnect();
+        visibilityObservers.delete(scrollRoot);
+      }
+    };
+  }
+
+  function observeSize(canvas, resize) {
+    if (!('ResizeObserver' in root)) return;
+    canvasResizeObserver ??= new root.ResizeObserver((entries) => {
+      for (const entry of entries) resizeCallbacks.get(entry.target)?.();
+    });
+    resizeCallbacks.set(canvas, resize);
+    canvasResizeObserver.observe(canvas);
+  }
+
+  function unobserveSize(canvas) {
+    if (resizeCallbacks.delete(canvas)) canvasResizeObserver.unobserve(canvas);
   }
 
   function create(canvas, url, opts) {
-    opts = opts || {};
+    opts = { barWidth: 3, gap: 2, minHeight: 2, ...opts };
     const bars = opts.bars || DEFAULT_BARS;
     let peaks = new Array(bars).fill(0.08);
     let progress = 0;
     let loaded = false;
     let destroyed = false;
     let paintedBars = -1;
-    let intersection;
-    let resize;
+    let visible = false;
+    let size;
+    let geometry;
+    let unobserve;
 
     const redraw = (force = true) => {
-      if (destroyed || !canvas.clientWidth || !canvas.clientHeight) return;
-      const count = Math.max(1, Math.floor((canvas.clientWidth + (opts.gap ?? 2)) / ((opts.barWidth ?? 3) + (opts.gap ?? 2))));
-      const next = Math.ceil(progress * count);
+      if (destroyed || !visible || root.document?.visibilityState === 'hidden' || !size?.width || !size.height) return;
+      geometry ??= waveformShape(peaks, size.width, size.height, opts);
+      const next = Math.ceil(progress * geometry.count);
       if (!force && paintedBars === next) return;
       paintedBars = next;
-      draw(canvas, peaks, progress, opts);
+      draw(canvas, peaks, progress, opts, size, geometry);
     };
 
     async function load() {
@@ -196,6 +255,7 @@
       loaded = true;
       try {
         peaks = await getPeaks(url, bars);
+        geometry = null;
         if (!destroyed) opts.onLoad?.();
       } catch (e) {
         if (!destroyed) opts.onError?.(e);
@@ -203,22 +263,27 @@
       redraw();
     }
 
-    if ('IntersectionObserver' in root) {
-      intersection = new root.IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          intersection.disconnect();
-          load();
-        }
-      }, { root: opts.root || null });
-      intersection.observe(canvas);
-    } else {
-      load();
-    }
+    const resizeCanvas = () => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (size?.width !== width || size?.height !== height) geometry = null;
+      size = { width, height };
+      redraw();
+    };
+    const setVisible = (next) => {
+      if (visible === next || destroyed) return;
+      visible = next;
+      if (!visible) {
+        unobserveSize(canvas);
+        return;
+      }
+      resizeCanvas();
+      observeSize(canvas, resizeCanvas);
+      void load();
+    };
 
-    if ('ResizeObserver' in root) {
-      resize = new root.ResizeObserver(() => redraw());
-      resize.observe(canvas);
-    }
+    if ('IntersectionObserver' in root) unobserve = observeVisibility(canvas, opts.root || null, setVisible);
+    else setVisible(true);
 
     const seek = (event) => {
       const bounds = canvas.getBoundingClientRect();
@@ -226,13 +291,12 @@
       opts.onSeek(Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)));
     };
     if (opts.onSeek) canvas.addEventListener('click', seek);
-    redraw();
 
     return {
       destroy() {
         destroyed = true;
-        intersection?.disconnect();
-        resize?.disconnect();
+        unobserve?.();
+        unobserveSize(canvas);
         canvas.removeEventListener('click', seek);
       },
       setColors(colors) {
