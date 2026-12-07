@@ -49,7 +49,10 @@ async function checkApp() {
   }
 
   const fixed = {
-    'load-catalog-genres': [], 'get-downloaded-samples': [], 'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
+    'load-catalog-genres': [], 'get-downloaded-samples': [
+      { url: 'https://cdn.wavs.com/old.mp3', title: 'HOSPITAL 84', filename: 'HOSPITAL 84.mp3', size: 1024, downloadedAt: Date.UTC(2026, 0, 1, 12) },
+      { url: 'https://cdn.wavs.com/new.mp3', title: 'Faixa longa de demonstração 142bpm_v3', filename: 'Faixa 142bpm_v3.mp3', size: 1048576, downloadedAt: Date.UTC(2026, 0, 2, 12) }
+    ], 'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
     'get-sample-download-directory': 'C:/Samples',
     'choose-sample-download-directory': { path: 'C:/Nova pasta', cancelled: false },
     'acknowledge-app-update': { ok: true }
@@ -57,6 +60,9 @@ async function checkApp() {
   for (const [channel, value] of Object.entries(fixed)) ipcMain.handle(channel, () => value);
   let waveformRequests = 0;
   ipcMain.handle('load-waveform-audio', () => { waveformRequests += 1; return waveformFixture(); });
+  ipcMain.handle('read-downloaded-preview', () => waveformFixture());
+  let draggedDownload;
+  ipcMain.on('drag-downloaded-sample', (_event, url) => { draggedDownload = url; });
   ipcMain.handle('find-preview-drums', () => ({
     ok: true, drums: [{ url: 'https://cdn.wavs.com/drums.mp3', title: 'Bateria de teste', bpm: 120, matchedTempo: 120, start: 0, end: 1 }]
   }));
@@ -201,8 +207,48 @@ async function checkApp() {
   win.webContents.send('download-finished', { downloadId: sampleUrl, filename: 'Sample.mp3', state: 'completed' });
   await until("downloadQueueList.textContent.includes('Concluído')");
   assert.equal(downloadAttempts, 2);
+  assert.equal(await run("downloadBpm({title:'Chords 130bpm.wav'})"), 130);
+  assert.equal(await run("downloadBpm({title:'Sem indicação.wav'})"), null);
+  const downloadRows = await run(`[...downloadQueueList.children].map(row => ({
+    name: row.querySelector('strong').textContent,
+    info: row.querySelector('.download-list-meta')?.textContent,
+    play: row.querySelector('[data-preview-download]').getBoundingClientRect().left,
+    folder: row.querySelector('[data-show-download]').getBoundingClientRect().left
+  }))`);
+  assert.match(downloadRows[1].info, /1 MB.*142 BPM/);
+  assert.match(downloadRows[2].info, /1 KB.*84 BPM/);
+  assert.ok(downloadRows.every((row) => row.play === downloadRows[0].play && row.folder === downloadRows[0].folder));
+  await run("downloadQueueSort.value='bpm'; downloadQueueSort.dispatchEvent(new Event('change'))");
+  assert.equal(await run("downloadQueueList.querySelector('strong').textContent"), 'HOSPITAL 84');
+  await run("downloadQueueSearch.value='DEMONSTRACAO'; downloadQueueSearch.dispatchEvent(new Event('input'))");
+  assert.equal(await run('downloadQueueList.children.length'), 1);
+  await run("downloadQueueList.querySelector('[data-preview-download]').click()");
+  await until("downloadPreview.src.startsWith('blob:') && downloadPreview.currentTime > 0 && !downloadPreview.paused");
+  await run("downloadQueueList.querySelector('[data-drag-download]').dispatchEvent(new Event('dragstart',{bubbles:true,cancelable:true}))");
+  assert.equal(draggedDownload, 'https://cdn.wavs.com/new.mp3');
+  await run("downloadQueueSearch.value=''; downloadQueueSearch.dispatchEvent(new Event('input'))");
+  win.setContentSize(760, 800);
+  await until("window.innerWidth <= 760 && getComputedStyle(document.querySelector('.download-preview-panel')).position === 'static'");
+  assert.equal(await run("document.querySelector('.download-queue-layout').scrollWidth <= document.querySelector('.download-queue-layout').clientWidth"), true);
+  win.setContentSize(1440, 900);
+  await until("window.innerWidth >= 1400 && getComputedStyle(document.querySelector('.download-preview-panel')).position === 'sticky'");
+  if (process.env.WAVS_DOWNLOADS_PREVIEW) {
+    const fs = require('node:fs');
+    const target = process.env.WAVS_DOWNLOADS_PREVIEW;
+    fs.mkdirSync(target, { recursive: true });
+    const capture = async (name) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      fs.writeFileSync(path.join(target, name), (await win.capturePage()).toPNG());
+    };
+    await run("dismissDownloadStatus(); setStatus('')");
+    await capture('downloads-escuro.png');
+    await run('applyTheme("light")');
+    await capture('downloads-claro.png');
+    await run('applyTheme("dark")');
+  }
 
   await run(`(() => {
+    downloadPreview.pause();
     showBottomPlayer();
     PreviewTools.setTrack({ mp3: ${JSON.stringify(sampleUrl)}, tempo: 120, key_value: 'C', sample_type: 'loop' });
     bottomPlayerAudio.src = ${JSON.stringify(sampleUrl)};

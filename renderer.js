@@ -1671,7 +1671,11 @@ function updateCatalogNavigation() {
   const exploreView = !favoritesView && !homeView && !downloadsActive;
   document.body.classList.toggle('downloads-active', downloadsActive);
   downloadsView.classList.toggle('hidden', !downloadsActive);
-  if (!downloadsActive) downloadPreview.pause();
+  if (!downloadsActive) {
+    downloadPreviewRequest++;
+    downloadPreview.pause();
+    downloadPreviewStatus.hidden = true;
+  }
   if (downloadsActive) renderDownloadQueue();
   downloadsNavigationButton.classList.toggle('is-active', downloadsActive);
   if (downloadsActive) downloadsNavigationButton.setAttribute('aria-current', 'page');
@@ -2394,25 +2398,69 @@ async function openSampleDirectory(url) {
 document.querySelector('#open-sample-directory').addEventListener('click', () => openSampleDirectory());
 const downloadQueueList = document.querySelector('#download-queue-list');
 const downloadQueueEmpty = document.querySelector('#download-queue-empty');
+const downloadQueueSearch = document.querySelector('#download-queue-search');
+const downloadQueueSort = document.querySelector('#download-queue-sort');
+const downloadDateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const downloadNameSort = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+const downloadPlayIcon = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 2.5v11l9-5.5z"/></svg>';
 const downloadQueue = new Map();
 const downloadsByUrl = new Map();
 let nextDownloadQueueId = 0;
 
+function downloadBpm(entry) {
+  const plausible = (value) => Number(value) >= 40 && Number(value) <= 300;
+  const filename = (entry.filename || '').replace(/\.[^.]+$/, '');
+  const title = entry.title.replace(/\.[^.]+$/, '');
+  for (const name of [filename, title]) {
+    const explicit = [...name.matchAll(/(?<!\d)(\d{2,3})\s*bpm(?![\p{L}\p{N}])/giu)].find((match) => plausible(match[1]));
+    if (explicit) return Number(explicit[1]);
+  }
+  if (plausible(entry.args?.[2])) return Number(entry.args[2]);
+  const name = title || filename.split(' - ')[0];
+  const standalone = [...name.matchAll(/(?:^|[\s_-])(\d{2,3})(?=$|[\s_-])/g)].findLast((match) => plausible(match[1]));
+  return standalone ? Number(standalone[1]) : null;
+}
+
+function downloadSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  const unit = bytes >= 1024 ** 2 ? [1024 ** 2, 'MB'] : bytes >= 1024 ? [1024, 'KB'] : [1, 'B'];
+  return `${(bytes / unit[0]).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${unit[1]}`;
+}
+
 function renderDownloadQueue() {
-  const entries = [...downloadQueue.values()].reverse();
+  const query = downloadQueueSearch.value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+  const compareRecent = (a, b) => (b.downloadedAt || b.startedAt || 0) - (a.downloadedAt || a.startedAt || 0) || b.id - a.id;
+  const entries = [...downloadQueue.values()]
+    .filter((entry) => [entry.title, entry.filename].some((value) => value?.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').includes(query)))
+    .map((entry) => ({ entry, bpm: downloadBpm(entry) }))
+    .sort((a, b) => {
+      if (downloadQueueSort.value === 'name') return downloadNameSort.compare(a.entry.title, b.entry.title) || compareRecent(a.entry, b.entry);
+      if (downloadQueueSort.value === 'bpm') return (a.bpm ?? Infinity) - (b.bpm ?? Infinity) || compareRecent(a.entry, b.entry);
+      return compareRecent(a.entry, b.entry);
+    });
   downloadQueueEmpty.classList.toggle('hidden', entries.length > 0);
-  downloadQueueList.innerHTML = entries.map((entry) => {
+  downloadQueueEmpty.textContent = downloadQueue.size ? 'Nenhum download corresponde à busca.' : 'Nenhum download ainda. As prévias que você baixar aparecem aqui.';
+  downloadQueueList.innerHTML = entries.map(({ entry, bpm }) => {
     const detail = entry.state === 'active' && entry.total
       ? 'Baixando · ' + Math.floor(100 * entry.received / entry.total) + '%'
       : ({ active: 'Baixando…', completed: 'Concluído', existing: 'Já existe na pasta', cancelled: 'Cancelado', failed: 'Falhou' })[entry.state];
     const message = entry.message ? ' · ' + entry.message : '';
-    const retry = entry.state === 'failed' || entry.state === 'cancelled'
-      ? '<button class="destination-button" type="button" data-retry-download="' + entry.id + '">Tentar novamente</button>'
-      : ['completed', 'existing'].includes(entry.state) ? '<button type="button" class="destination-button" data-preview-download="' + entry.id + '">Ouvir prévia</button><button type="button" class="destination-button" data-show-download="' + entry.id + '">Mostrar na pasta</button>' : '';
+    const ready = ['completed', 'existing'].includes(entry.state);
+    const actions = ready
+      ? `<button type="button" class="destination-button download-list-play" data-preview-download="${entry.id}">${downloadPlayIcon}Ouvir prévia</button><button type="button" class="destination-button download-list-folder" data-show-download="${entry.id}">Mostrar na pasta</button>`
+      : entry.state === 'failed' || entry.state === 'cancelled'
+        ? `<button class="destination-button download-list-folder" type="button" data-retry-download="${entry.id}">Tentar novamente</button>` : '';
+    const metadata = [downloadSize(entry.size), entry.downloadedAt > 0 ? downloadDateFormat.format(entry.downloadedAt) : '', bpm ? `${bpm} BPM` : ''].filter(Boolean);
+    const drag = ready ? `<button class="download-list-drag" type="button" draggable="true" data-drag-download="${entry.id}" aria-label="Arrastar arquivo" title="Arrastar para o FL Studio ou uma pasta">⠿</button>` : '';
     const progress = entry.state === 'active' && entry.total ? '<progress aria-label="Progresso do download" max="' + entry.total + '" value="' + entry.received + '"></progress>' : '';
-    return '<li class="download-queue-row" data-download-entry="' + entry.id + '"><div><strong>' + escapeHtml(entry.title) + '</strong><span>' + escapeHtml(detail + message) + '</span>' + progress + '</div>' + retry + '</li>';
+    return `<li class="download-queue-row" data-download-entry="${entry.id}"><div class="download-list-info">
+      <div class="download-list-name"><strong>${escapeHtml(entry.title)}</strong>${drag}</div>
+      <span class="download-list-status">${escapeHtml(detail + message)}</span>
+      ${metadata.length ? `<span class="download-list-meta">${escapeHtml(metadata.join(' · '))}</span>` : ''}${progress}</div>${actions}</li>`;
   }).join('');
 }
+downloadQueueSearch.addEventListener('input', renderDownloadQueue);
+downloadQueueSort.addEventListener('change', renderDownloadQueue);
 
 function finishQueuedDownload(entry, state, message = '') {
   entry.state = state;
@@ -2436,7 +2484,7 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
   } catch {}
   if (downloadsByUrl.has(key)) return { status: 'already-exists', alreadyInProgress: true };
   const entry = retry || { id: ++nextDownloadQueueId, key, title: title || 'Prévia WAVS', args: [url, title, tempo, author, folder] };
-  Object.assign(entry, { state: 'active', message: '', received: 0, total: 0 });
+  Object.assign(entry, { state: 'active', message: '', received: 0, total: 0, startedAt: Date.now() });
   downloadQueue.set(entry.id, entry);
   downloadsByUrl.set(key, entry);
   renderDownloadQueue();
@@ -2449,6 +2497,7 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
         else downloadQueue.delete(entry.id);
         renderDownloadQueue();
       } else {
+        if (result.metadata) Object.assign(entry, result.metadata);
         finishQueuedDownload(entry, result.status === 'already-exists' ? 'existing' : 'failed', result.message);
       }
     }
@@ -2460,6 +2509,49 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
 }
 
 const downloadPreview = document.querySelector('#download-preview');
+const downloadPreviewTitle = document.querySelector('#download-preview-title');
+const downloadPreviewStatus = document.querySelector('#download-preview-status');
+let downloadPreviewRequest = 0;
+let downloadPreviewKey = '';
+let downloadPreviewBlob = '';
+
+async function playDownloadedPreview(entry) {
+  stopBottomPlayer();
+  const request = ++downloadPreviewRequest;
+  downloadPreviewTitle.textContent = entry.title;
+  downloadPreviewStatus.hidden = true;
+  if (downloadPreviewKey !== entry.key) {
+    downloadPreview.pause();
+    downloadPreview.removeAttribute('src');
+    downloadPreview.load();
+    downloadPreview.classList.add('hidden');
+    if (downloadPreviewBlob) URL.revokeObjectURL(downloadPreviewBlob);
+    downloadPreviewBlob = '';
+    downloadPreviewKey = '';
+    downloadPreviewStatus.textContent = 'Carregando prévia…';
+    downloadPreviewStatus.hidden = false;
+    let bytes;
+    try { bytes = await window.wavsResolver.readDownloadedPreview(entry.key); } catch { /* Keep the existing online preview as fallback. */ }
+    if (request !== downloadPreviewRequest) return;
+    if (bytes?.byteLength) downloadPreviewBlob = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+    downloadPreview.src = downloadPreviewBlob || entry.key;
+    downloadPreviewKey = entry.key;
+    downloadPreview.classList.remove('hidden');
+  }
+  downloadPreviewStatus.hidden = true;
+  try { await downloadPreview.play(); } catch {
+    if (request !== downloadPreviewRequest) return;
+    downloadPreviewStatus.textContent = 'Não consegui reproduzir esta prévia.';
+    downloadPreviewStatus.hidden = false;
+  }
+}
+downloadQueueList.addEventListener('dragstart', (event) => {
+  const handle = event.target.closest('[data-drag-download]');
+  if (!handle) return;
+  event.preventDefault();
+  const entry = downloadQueue.get(Number(handle.dataset.dragDownload));
+  if (entry) window.wavsResolver.dragDownloadedSample(entry.key);
+});
 downloadQueueList.addEventListener('click', (event) => {
   const show = event.target.closest('[data-show-download]');
   const preview = event.target.closest('[data-preview-download]');
@@ -2467,10 +2559,7 @@ downloadQueueList.addEventListener('click', (event) => {
   if (preview) {
     const entry = downloadQueue.get(Number(preview.dataset.previewDownload));
     if (!entry) return;
-    stopBottomPlayer();
-    downloadPreview.src = entry.key;
-    downloadPreview.classList.remove('hidden');
-    void downloadPreview.play().catch(() => setStatus('Não consegui reproduzir esta prévia.'));
+    void playDownloadedPreview(entry);
     return;
   }
   const button = event.target.closest('[data-retry-download]');
@@ -3071,11 +3160,12 @@ window.wavsResolver.loadCatalogGenres().then((genres) => {
   renderHomeHighlights();
 }).catch(() => {});
 window.wavsResolver.getDownloadedSamples().then((entries) => {
-  for (const { url, title } of [...entries].reverse()) {
-    downloadedUrls.add(url);
-    if ([...downloadQueue.values()].some((entry) => entry.key === url)) continue;
+  for (const metadata of [...entries].reverse()) {
+    const key = downloadUrlKey(metadata.url);
+    downloadedUrls.add(key);
+    if ([...downloadQueue.values()].some((entry) => entry.key === key)) continue;
     const id = ++nextDownloadQueueId;
-    downloadQueue.set(id, { id, key: url, title, state: 'completed' });
+    downloadQueue.set(id, { ...metadata, title: metadata.title || 'Prévia WAVS', id, key, state: 'completed' });
   }
   renderDownloadQueue();
   if (currentPack && panel.querySelector('.sample-list')) renderSamplePage();
@@ -3087,7 +3177,7 @@ window.wavsResolver.onDownloadProgress((data) => {
   if (entry && (entry.received !== data.received || entry.total !== data.total)) {
     entry.received = data.received;
     entry.total = data.total;
-    const status = downloadQueueList.querySelector('[data-download-entry="' + entry.id + '"] span');
+    const status = downloadQueueList.querySelector('[data-download-entry="' + entry.id + '"] .download-list-status');
     if (status && entry.total) {
       const row = status.closest('.download-queue-row');
       let progress = row.querySelector('progress');
@@ -3101,6 +3191,7 @@ window.wavsResolver.onDownloadProgress((data) => {
 });
 window.wavsResolver.onDownloadFinished((data) => {
   const entry = downloadsByUrl.get(data.downloadId);
+  if (entry && data.metadata) Object.assign(entry, data.metadata);
   if (entry) finishQueuedDownload(entry, ['completed', 'cancelled'].includes(data.state) ? data.state : 'failed');
   const isPackBatchItem = Boolean(activePackDownload?.currentSampleUrl === data.downloadId);
   if (isPackBatchItem && data.downloadId) {

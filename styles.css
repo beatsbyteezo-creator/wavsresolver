@@ -3716,24 +3716,85 @@ body[data-theme="dark"] {
 
 .catalog-filter-scope { margin: 0 0 12px; color: var(--catalog-label); font-size: 12px; }
 .home-landing .catalog-filter-scope { display: none; }
-.download-queue { width: min(100%, 720px); margin-top: 28px; }
+.downloads-view .download-destination { width: 100%; }
+.download-queue { width: 100%; margin-top: 28px; container-type: inline-size; }
 .download-queue h2 { font-size: 22px; }
 .download-queue p, .download-queue-row span { color: var(--catalog-label); font-size: 13px; }
-.download-queue ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.download-queue-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(130px, 175px); gap: 10px; margin: 12px 0 16px; }
+.download-queue-toolbar :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface, #17151e));
+}
+.download-queue-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 29%); gap: 15px; align-items: start; }
+.download-queue ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .download-queue-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 142px;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 8px 10px;
   padding: 12px 15px;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
-.download-queue-row strong, .download-queue-row span { display: block; overflow-wrap: anywhere; }
-.download-queue-row span { margin-top: 4px; }
-.download-queue-row button { padding: 7px 10px; }
+.download-list-info { min-width: 0; }
+.download-list-name { display: flex; align-items: center; gap: 6px; }
+.download-queue-row strong { overflow-wrap: anywhere; }
+.download-queue-row span { display: block; overflow-wrap: anywhere; margin-top: 4px; }
+.download-list-play, .download-list-folder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 9px;
+  white-space: nowrap;
+}
+.download-queue .download-list-play { grid-column: 2; }
+body[data-theme] .download-queue .download-list-play { color: #1b1228 !important; background: #ad91f5; border-color: transparent; }
+body[data-theme] .download-queue .download-list-play:hover { background: #c2aaff; }
+.download-list-folder { grid-column: 3; }
+.download-list-drag {
+  flex: none;
+  width: 25px;
+  min-height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  cursor: grab;
+}
+.download-preview-panel {
+  position: sticky;
+  top: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 23%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.download-preview-panel h3 { margin: 0; font-size: 15px; }
+.download-preview-panel p { margin: 8px 0 0; overflow-wrap: anywhere; }
+body[data-theme="light"] .download-queue-toolbar :is(input, select) { background: #faf7ff; }
+body[data-theme="dark"] #download-queue-search::placeholder { color: #aaa2bb; }
+@container (width < 850px) {
+  .download-queue-layout { grid-template-columns: minmax(0, 1fr); }
+  .download-preview-panel { grid-row: 1; position: static; }
+}
+@container (width < 500px) {
+  .download-queue-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 10px; }
+  .download-list-info { grid-column: 1 / -1; }
+  .download-queue .download-list-play { grid-column: 1; }
+  .download-list-folder { grid-column: 2; }
+  .download-list-play, .download-list-folder { font-size: 12px; padding-inline: 4px; }
+}
 
 /* Catalog and sample tools */
 .catalog-card .catalog-pack-title {
@@ -3772,7 +3833,8 @@ body[data-theme="light"] .home-order select { color-scheme: light; }
 .download-folder-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .download-format-note { width: 100%; margin: 0; color: var(--catalog-label); font-size: 13px; }
 #download-queue-empty { padding: 22px 16px; border: 1px dashed #a78bfa55; border-radius: 12px; }
-#download-preview { display: block; width: min(100%, 400px); margin: 10px 0; }
+#download-preview { display: block; width: 100%; margin: 10px 0 0; color-scheme: dark; }
+body[data-theme="light"] #download-preview { color-scheme: light; }
 .download-queue-row progress { display: block; margin-top: 6px; accent-color: var(--accent); }
 body.downloads-active footer { display: none; }
 

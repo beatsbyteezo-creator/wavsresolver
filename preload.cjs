@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('wavsResolver', {
   downloadSamplePreview: (url, title, tempo, author, folderName) => ipcRenderer.invoke('download-sample-preview', url, title, tempo, author, folderName),
   cancelSamplePreviewDownload: (downloadId) => ipcRenderer.invoke('cancel-sample-preview-download', downloadId),
   getDownloadedSamples: () => ipcRenderer.invoke('get-downloaded-samples'),
+  readDownloadedPreview: (url) => ipcRenderer.invoke('read-downloaded-preview', url),
   openSampleDirectory: (url) => ipcRenderer.invoke('open-sample-directory', url),
   dragDownloadedSample: (url) => ipcRenderer.send('drag-downloaded-sample', url),
   getSampleDownloadDirectory: () => ipcRenderer.invoke('get-sample-download-directory'),

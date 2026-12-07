@@ -237,11 +237,27 @@ function downloadedSamples() {
     ? appSettings.downloadedSamples.filter((entry) => typeof entry?.url === 'string' && typeof entry.path === 'string') : [];
 }
 
-function rememberDownloadedSample(url, filePath, title) {
-  const entries = downloadedSamples().filter((entry) => entry.url !== url);
-  entries.unshift({ url, path: filePath, title: title || path.basename(filePath) });
+function downloadMetadata(entry) {
+  try {
+    if (!entry || !path.isAbsolute(entry.path)) return null;
+    const stats = fs.statSync(entry.path, { throwIfNoEntry: false });
+    if (!stats?.isFile()) return null;
+    return {
+      url: entry.url, title: entry.title || path.basename(entry.path), filename: path.basename(entry.path),
+      size: stats.size, downloadedAt: entry.downloadedAt || stats.birthtimeMs || stats.mtimeMs
+    };
+  } catch { return null; }
+}
+
+function rememberDownloadedSample(url, filePath, title, downloadedAt) {
+  const previous = downloadedSamples();
+  const entries = previous.filter((entry) => entry.url !== url);
+  const saved = previous.find((entry) => entry.url === url && entry.path === filePath);
+  const entry = { url, path: filePath, title: title || path.basename(filePath), downloadedAt: downloadedAt || saved?.downloadedAt };
+  entries.unshift(entry);
   const result = persistAppSettings({ downloadedSamples: entries.slice(0, 500) });
   if (!result.ok) console.warn(result.message);
+  return downloadMetadata(entry);
 }
 
 function downloadedSamplePath(url) {
@@ -293,8 +309,8 @@ function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFo
     request.directory === targetDirectory && request.filename === downloadFilename
   );
   if (alreadyExists || alreadyInProgress) {
-    if (alreadyExists && !alreadyInProgress) rememberDownloadedSample(url.href, expectedPath, rawTitle);
-    return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress };
+    const metadata = alreadyExists && !alreadyInProgress ? rememberDownloadedSample(url.href, expectedPath, rawTitle) : null;
+    return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress, metadata };
   }
   const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory, title: rawTitle });
   try {
@@ -909,9 +925,25 @@ ipcMain.handle('cancel-sample-preview-download', (_event, rawDownloadId) => {
   return { ok: true };
 });
 
-ipcMain.handle('get-downloaded-samples', () => downloadedSamples()
-  .filter((entry) => downloadedSamplePath(entry.url))
-  .map(({ url, title }) => ({ url, title })));
+ipcMain.handle('get-downloaded-samples', () => downloadedSamples().map(downloadMetadata).filter(Boolean));
+ipcMain.handle('read-downloaded-preview', async (_event, url) => {
+  const filePath = downloadedSamplePath(url);
+  if (!filePath) throw new Error('O arquivo não está mais na pasta de downloads.');
+  const maxSize = 64 * 1024 * 1024;
+  const file = await fs.promises.open(filePath, 'r');
+  try {
+    const stats = await file.stat();
+    if (!stats.isFile() || stats.size > maxSize) throw new Error('Arquivo indisponível para prévia local.');
+    const buffer = Buffer.alloc(stats.size);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + offset);
+  } finally { await file.close(); }
+});
 ipcMain.handle('open-sample-directory', async (_event, url) => {
   if (!url) return { error: await shell.openPath(sampleDownloadDirectory) };
   const filePath = downloadedSamplePath(url);
@@ -984,8 +1016,8 @@ app.whenReady().then(() => {
       reservedPaths.delete(pathReservationKey(destination));
       activeDownloads.delete(itemUrl);
       clearDownloadRequest(itemUrl, request);
-      if (state === 'completed') rememberDownloadedSample(itemUrl, destination, request.title);
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-finished', { downloadId: itemUrl, filename: path.basename(destination), state, path: destination });
+      const metadata = state === 'completed' ? rememberDownloadedSample(itemUrl, destination, request.title, Date.now()) : null;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-finished', { downloadId: itemUrl, filename: path.basename(destination), state, path: destination, metadata });
     });
     if (request?.cancelled) item.cancel();
   });

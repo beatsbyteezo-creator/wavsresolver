@@ -40,11 +40,27 @@
     <section id="pack-panel" class="pack-panel hidden"></section>
     <section id="downloads-view" class="downloads-view hidden" aria-labelledby="downloads-title">
       <h1 id="downloads-title">Downloads</h1>
-      <div class="download-destination"><div><span class="destination-label">Pasta das samples</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><div class="download-folder-actions"><button id="open-sample-directory" class="destination-button" type="button">Abrir pasta</button><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div><p class="download-format-note">O WAVS disponibiliza as prévias para download em MP3.</p></div>
+      <div class="download-destination"><div><span class="destination-label">Pasta das samples</span><span id="sample-destination-path" class="destination-path">Carregando pasta…</span></div><div class="download-folder-actions"><button id="open-sample-directory" class="destination-button" type="button">Abrir pasta</button><button id="choose-sample-destination" class="destination-button" type="button">Alterar pasta</button></div><p class="download-format-note">O arquivo baixado é a prévia de áudio em MP3. A sample original é disponibilizada separadamente no WAVS.</p></div>
       <section class="download-queue" aria-labelledby="download-queue-title">
-        <h2 id="download-queue-title">Meus Downloads</h2><audio id="download-preview" class="hidden" controls aria-label="Prévia do download"></audio>
-        <p id="download-queue-empty">↓ Nenhum download ainda. As prévias que você baixar aparecem aqui.</p>
-        <ul id="download-queue-list"></ul>
+        <h2 id="download-queue-title">Meus Downloads</h2>
+        <div class="download-queue-toolbar">
+          <input id="download-queue-search" type="search" placeholder="Buscar pelo nome do arquivo…" aria-label="Buscar downloads">
+          <select id="download-queue-sort" aria-label="Ordenar downloads">
+            <option value="recent">Mais recentes</option><option value="name">Nome A–Z</option><option value="bpm">BPM</option>
+          </select>
+        </div>
+        <div class="download-queue-layout">
+          <div class="download-queue-main">
+            <p id="download-queue-empty">Nenhum download ainda. As prévias que você baixar aparecem aqui.</p>
+            <ul id="download-queue-list"></ul>
+          </div>
+          <aside class="download-preview-panel" aria-labelledby="download-preview-heading">
+            <h3 id="download-preview-heading">Prévia</h3>
+            <p id="download-preview-title">Escolha um download para ouvir.</p>
+            <audio id="download-preview" class="hidden" controls aria-label="Player de prévia do download"></audio>
+            <p id="download-preview-status" role="status" hidden></p>
+          </aside>
+        </div>
       </section>
     </section>
     <section id="top" class="catalog-section" aria-labelledby="catalog-title">
