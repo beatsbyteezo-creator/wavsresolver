@@ -3479,7 +3479,6 @@ body[data-theme] .creator-profile.detail-pending,
   background: transparent;
   box-shadow: none;
 }
-.sample-list .sample.sample-search-match { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 800px) {
   .app-sidebar .sidebar-brand > span:last-child { display: none; }
   .app-sidebar .sidebar-navigation { max-width: none; overflow: visible; }

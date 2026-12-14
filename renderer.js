@@ -1909,7 +1909,6 @@ function revealSearchSample(target) {
   }
   const row = panel.querySelectorAll('.sample-list .sample')[index % samplePageSize];
   if (!row) return;
-  row.classList.add('sample-search-match');
   row.tabIndex = -1;
   row.focus({ preventScroll: true });
   row.scrollIntoView({ block: 'center' });
