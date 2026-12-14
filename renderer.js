@@ -2232,6 +2232,9 @@ function renderSample(sample, pack, index, searchResult = false) {
   const coverMarkup = cover
     ? `<img class="sample-cover" src="${escapeHtml(cover)}" alt="" width="46" height="46" loading="lazy" decoding="async">`
     : '<span class="sample-cover sample-cover-fallback" aria-hidden="true">W</span>';
+  const coverControl = searchResult
+    ? `<button class="search-sample-cover" type="button" data-open-search-sample="${index}" aria-label="Abrir pack: ${escapeHtml(pack.title || sample.title)}">${coverMarkup}</button>`
+    : coverMarkup;
   const waveform = sample.mp3
      ? `<canvas class="sample-waveform waveform-loading" data-url="${escapeHtml(sample.mp3)}" data-sample-index="${index}" role="slider" aria-label="Posição da prévia da sample" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true" tabindex="-1"></canvas>`
     : '<span class="sample-waveform-empty">Sem prévia</span>';
@@ -2245,7 +2248,7 @@ function renderSample(sample, pack, index, searchResult = false) {
   const packLink = searchResult
     ? `<button class="search-sample-pack" type="button" data-open-search-sample="${index}" title="Abrir sample no pack">${escapeHtml(pack.title || 'Abrir pack')} ↗</button>`
     : '';
-  return `<article class="sample${isCurrent ? ' sample-current' : ''}"><button class="sample-play${isPlaying ? ' is-playing' : ''}" type="button" data-sample-index="${index}" aria-label="${isPlaying ? 'Pausar prévia' : 'Reproduzir prévia'}" ${sample.mp3 ? '' : 'disabled'}><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>${coverMarkup}<div class="sample-waveform-wrap">${waveform}</div><div class="sample-content"><div class="sample-title" title="${escapeHtml(sample.title)}">${escapeHtml(sample.title)}</div>${packLink}<div class="sample-details">${detailsMarkup}</div></div><div class="sample-actions"><button type="button" class="sample-favorite" data-save-sample="${index}" aria-pressed="${saved}" aria-label="Salvar sample" title="Salvar sample">${saved ? '♥' : '♡'}</button>${downloaded ? sampleDragButton : ''}${player}</div></article>`;
+  return `<article class="sample${isCurrent ? ' sample-current' : ''}"><button class="sample-play${isPlaying ? ' is-playing' : ''}" type="button" data-sample-index="${index}" aria-label="${isPlaying ? 'Pausar prévia' : 'Reproduzir prévia'}" ${sample.mp3 ? '' : 'disabled'}><svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>${coverControl}<div class="sample-waveform-wrap">${waveform}</div><div class="sample-content"><div class="sample-title" title="${escapeHtml(sample.title)}">${escapeHtml(sample.title)}</div>${packLink}<div class="sample-details">${detailsMarkup}</div></div><div class="sample-actions"><button type="button" class="sample-favorite" data-save-sample="${index}" aria-pressed="${saved}" aria-label="Salvar sample" title="Salvar sample">${saved ? '♥' : '♡'}</button>${downloaded ? sampleDragButton : ''}${player}</div></article>`;
 }
 
 function renderSamplePage() {
