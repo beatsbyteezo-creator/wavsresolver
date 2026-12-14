@@ -345,3 +345,58 @@ test('migra apenas o atalho antigo do Electron que disputa a identidade instalad
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('downloads homônimos preservam as duas prévias e o histórico acima de 500 itens', (t) => {
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wavs-history-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const appSettings = { downloadedSamples: Array.from({ length: 500 }, (_, i) => ({
+    url: 'https://cdn.wavs.com/' + i + '.mp3', path: path.join(directory, i + '.mp3')
+  })) };
+  const context = {
+    appSettings, fs, path, process, URL, sampleDownloadDirectory: directory,
+    reservedPaths: new Set(), requestedDownloads: new Map(), activeDownloads: new Map(),
+    mainWindow: { isDestroyed: () => false, webContents: { downloadURL() {} } },
+    registerDownloadRequest: (_url, request) => request,
+    persistAppSettings: updates => { Object.assign(appSettings, updates); return { ok: true }; }
+  };
+  vm.runInNewContext(section('main.cjs', 'function uniqueDownloadPath(', 'function normalizeFavoritePack('), context);
+  const start = url => context.startSamplePreviewDownload(url, 'Beat', 120, 'Studio');
+  for (const id of ['one', 'two']) {
+    const url = 'https://cdn.wavs.com/' + id + '.mp3';
+    const result = start(url);
+    assert.equal(result.downloadId, url);
+    const destination = context.uniqueDownloadPath(result.filename, directory);
+    fs.writeFileSync(destination, id);
+    context.reservedPaths.clear();
+    context.rememberDownloadedSample(url, destination, 'Beat', Date.now());
+    const existing = start(url);
+    assert.equal(existing.status, 'already-exists');
+    assert.equal(fs.readFileSync(path.join(directory, existing.filename), 'utf8'), id);
+  }
+  assert.equal(appSettings.downloadedSamples.length, 502);
+  const latest = appSettings.downloadedSamples[0];
+  fs.unlinkSync(latest.path);
+  assert.equal(start(latest.url).downloadId, latest.url);
+});
+
+test('paginar a busca mantém as waveforms anteriores e os índices dos novos players', () => {
+  const pack = { id: 1 };
+  const first = { pack_id: 1, pack };
+  const list = {
+    searchResults: [first], children: ['first'],
+    insertAdjacentHTML(position, markup) {
+      assert.equal(position, 'beforeend');
+      this.children.push(markup);
+    }
+  };
+  const context = {
+    sampleSearchList: list, sampleSearchResults: { classList: { toggle() {} } },
+    globalSearchSamples: [first, { pack_id: 1, pack }], currentPack: null, activeSampleIndex: -1,
+    renderSample: (_sample, _pack, index) => String(index),
+    setupSamplePlayers: rows => assert.deepEqual([...rows], ['1']),
+    destroySampleWaveforms: () => assert.fail('As ondas existentes devem ser preservadas')
+  };
+  vm.runInNewContext(section('renderer.js', 'function renderSearchSamples(', 'const searchPackHeading') +
+    '\nrenderSearchSamples([{ id: 1 }]);', context);
+  assert.deepEqual(list.children, ['first', '1']);
+});

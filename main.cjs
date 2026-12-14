@@ -233,14 +233,26 @@ function pathReservationKey(filePath) {
 }
 
 function downloadedSamples() {
-  return Array.isArray(appSettings.downloadedSamples)
-    ? appSettings.downloadedSamples.filter((entry) => typeof entry?.url === 'string' && typeof entry.path === 'string') : [];
+  if (!Array.isArray(appSettings.downloadedSamples)) return [];
+  // Older versions could register several URLs for one file. The oldest
+  // record is the original download, newer aliases must be downloaded again.
+  const paths = new Set();
+  const entries = [];
+  for (let i = appSettings.downloadedSamples.length - 1; i >= 0; i--) {
+    const entry = appSettings.downloadedSamples[i];
+    if (typeof entry?.url !== 'string' || typeof entry.path !== 'string' || !path.isAbsolute(entry.path)) continue;
+    const key = pathReservationKey(entry.path);
+    if (paths.has(key)) continue;
+    paths.add(key);
+    entries.push(entry);
+  }
+  return entries.reverse();
 }
 
-function downloadMetadata(entry) {
+function downloadMetadata(entry, stats) {
   try {
     if (!entry || !path.isAbsolute(entry.path)) return null;
-    const stats = fs.statSync(entry.path, { throwIfNoEntry: false });
+    stats ??= fs.statSync(entry.path, { throwIfNoEntry: false });
     if (!stats?.isFile()) return null;
     return {
       url: entry.url, title: entry.title || path.basename(entry.path), filename: path.basename(entry.path),
@@ -255,7 +267,7 @@ function rememberDownloadedSample(url, filePath, title, downloadedAt) {
   const saved = previous.find((entry) => entry.url === url && entry.path === filePath);
   const entry = { url, path: filePath, title: title || path.basename(filePath), downloadedAt: downloadedAt || saved?.downloadedAt };
   entries.unshift(entry);
-  const result = persistAppSettings({ downloadedSamples: entries.slice(0, 500) });
+  const result = persistAppSettings({ downloadedSamples: entries });
   if (!result.ok) console.warn(result.message);
   return downloadMetadata(entry);
 }
@@ -303,14 +315,17 @@ function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFo
     .trim()
     .slice(0, 120) || 'wavs-sample';
   const downloadFilename = `${filename}.mp3`;
-  const expectedPath = path.join(targetDirectory, downloadFilename);
-  const alreadyExists = fs.existsSync(expectedPath);
-  const alreadyInProgress = reservedPaths.has(pathReservationKey(expectedPath)) || [...requestedDownloads.values()].some((request) =>
-    request.directory === targetDirectory && request.filename === downloadFilename
-  );
-  if (alreadyExists || alreadyInProgress) {
-    const metadata = alreadyExists && !alreadyInProgress ? rememberDownloadedSample(url.href, expectedPath, rawTitle) : null;
-    return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress, metadata };
+  if (requestedDownloads.has(url.href) || activeDownloads.has(url.href)) {
+    return { status: 'already-exists', filename: downloadFilename, path: targetDirectory, alreadyInProgress: true };
+  }
+  // A matching filename alone cannot identify a sample. uniqueDownloadPath
+  // reserves a numbered copy for other URLs when the download starts.
+  const saved = downloadedSamples().find((entry) => entry.url === url.href);
+  if (saved && pathReservationKey(path.dirname(saved.path)) === pathReservationKey(targetDirectory)) {
+    const metadata = downloadMetadata(saved);
+    if (metadata) {
+      return { status: 'already-exists', filename: metadata.filename, path: targetDirectory, alreadyInProgress: false, metadata };
+    }
   }
   const request = registerDownloadRequest(url.href, { filename: downloadFilename, directory: targetDirectory, title: rawTitle });
   try {
@@ -925,7 +940,21 @@ ipcMain.handle('cancel-sample-preview-download', (_event, rawDownloadId) => {
   return { ok: true };
 });
 
-ipcMain.handle('get-downloaded-samples', () => downloadedSamples().map(downloadMetadata).filter(Boolean));
+ipcMain.handle('get-downloaded-samples', async () => {
+  const history = downloadedSamples();
+  const results = [];
+  // Limit concurrent disk access when the library is on a slow drive.
+  for (let offset = 0; offset < history.length; offset += 16) {
+    const batch = history.slice(offset, offset + 16);
+    const metadata = await Promise.all(batch.map(async (entry) => {
+      if (!path.isAbsolute(entry.path)) return null;
+      const stats = await fs.promises.stat(entry.path).catch(() => null);
+      return stats && downloadMetadata(entry, stats);
+    }));
+    results.push(...metadata.filter(Boolean));
+  }
+  return results;
+});
 ipcMain.handle('read-downloaded-preview', async (_event, url) => {
   const filePath = downloadedSamplePath(url);
   if (!filePath) throw new Error('O arquivo não está mais na pasta de downloads.');
@@ -947,7 +976,7 @@ ipcMain.handle('read-downloaded-preview', async (_event, url) => {
 ipcMain.handle('open-sample-directory', async (_event, url) => {
   if (!url) return { error: await shell.openPath(sampleDownloadDirectory) };
   const filePath = downloadedSamplePath(url);
-  if (!filePath) return { error: 'O arquivo não está mais na pasta de downloads.' };
+  if (!filePath) return { missing: true, error: 'Arquivo indisponível. Você pode baixar a sample novamente.' };
   shell.showItemInFolder(filePath);
   return { error: '' };
 });

@@ -21,7 +21,7 @@
       <nav class="sidebar-navigation">
         <button id="nav-home" class="sidebar-link sidebar-home-link is-active" type="button" aria-current="page"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg></span>Início</button>
         <button id="nav-explore" class="sidebar-link" type="button"><span aria-hidden="true">⌕</span>Explorar</button>
-        <button id="nav-favorites" class="sidebar-link" type="button"><span aria-hidden="true">♡</span>Packs salvos<span id="favorites-count" class="sidebar-count">0</span></button>
+        <button id="nav-favorites" class="sidebar-link" type="button"><span aria-hidden="true">♡</span>Favoritos<span id="favorites-count" class="sidebar-count">0</span></button>
         <button id="nav-downloads" class="sidebar-link" type="button"><span aria-hidden="true">↓</span>Downloads</button>
         <button id="theme-toggle" class="sidebar-link theme-toggle" type="button" aria-label="Mudar para tema claro" aria-pressed="false"><span aria-hidden="true">&#9788;</span>Tema claro</button>
       </nav>
@@ -70,6 +70,7 @@
           <div class="creator-search-field">
             <label class="creator-search-label" for="catalog-search">PESQUISAR NO WAVS</label>
             <div class="catalog-search-row"><label class="catalog-search"><span aria-hidden="true">⌕</span><input id="catalog-search" type="search" placeholder="Busque packs, samples, gêneros ou criadores..." autocomplete="off" aria-label="Pesquisar packs, samples e criadores no WAVS" aria-controls="creator-search-suggestions" aria-expanded="false"></label><button id="catalog-search-submit" class="catalog-search-submit" type="button">Buscar</button></div>
+            <div id="recent-queries" hidden></div>
             <div id="creator-search-suggestions" class="creator-search-suggestions hidden" role="listbox" aria-label="Sugestões de criadores"></div>
           </div>
           <div class="catalog-toolbar"><select id="catalog-genre" class="hidden" tabindex="-1" aria-hidden="true"><option value="">Todos os gêneros</option></select>
@@ -88,7 +89,6 @@
         <div class="catalog-results">
           <h2 class="home-catalog-title">Todos os Packs</h2>
           <p id="catalog-status" class="catalog-status" tabindex="-1" aria-live="polite">Carregando packs novos…</p>
-          <section id="saved-samples" class="hidden" aria-labelledby="saved-samples-title"><h2 id="saved-samples-title">Samples salvas</h2><ul id="saved-samples-list"></ul></section>
           <div id="search-pack-heading" class="shelf-heading hidden">
             <h2 id="search-pack-title">Packs relacionados</h2>
             <div class="shelf-controls">
@@ -98,7 +98,17 @@
           </div>
           <div id="catalog-list" class="catalog-list"></div>
           <section id="sample-search-results" class="sample-search-results hidden" aria-labelledby="sample-search-heading">
-            <h2 id="sample-search-heading">Samples relacionadas</h2>
+            <div class="results-tools">
+              <h2 id="sample-search-heading">Samples relacionadas</h2>
+              <div class="sample-refine">
+                <label>BPM <input id="min-tempo" type="number" min="1" placeholder="Mín." aria-label="BPM mínimo"> – <input id="max-tempo" type="number" min="1" placeholder="Máx." aria-label="BPM máximo"></label>
+                <select id="sample-tone" aria-label="Tom"><option value="">Todos os tons</option></select>
+                <select id="sample-style" aria-label="Estilo"><option value="">Todos os estilos</option></select>
+                <button id="reset-samples" type="button" hidden>Limpar</button>
+              </div>
+              <button class="density-toggle" type="button" aria-pressed="false">Compacto</button>
+            </div>
+            <p id="sample-empty" hidden>Nenhuma sample carregada corresponde aos filtros.</p>
             <div id="sample-search-list" class="sample-list"></div>
           </section>
           <p id="catalog-empty" class="catalog-empty hidden">Nenhum pack encontrado. Tente mudar os filtros.</p>
@@ -118,6 +128,7 @@
       <header class="app-update-hero">
         <div class="app-update-brand"><img class="app-update-brand-mark" src="wavs.png" alt="" width="28" height="28"><span>WavsResolver</span></div>
         <div class="app-update-heading"><p id="app-update-kicker" class="app-update-kicker">Nova versão</p><h2 id="app-update-title">Atualização obrigatória</h2><p id="app-update-version" class="app-update-version"></p></div>
+        <div class="update-vinyl" aria-hidden="true"></div>
         <div class="app-update-signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </header>
       <div class="app-update-notes hidden"><h3 id="app-update-notes-heading">Novidades</h3><div id="app-update-notes-text" class="app-update-notes-content" tabindex="0"></div></div>
