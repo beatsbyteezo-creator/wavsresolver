@@ -255,10 +255,14 @@ async function checkApp() {
   assert.equal(draggedDownload, 'https://cdn.wavs.com/new.mp3');
   await run("downloadQueueSearch.value=''; downloadQueueSearch.dispatchEvent(new Event('input'))");
   win.setContentSize(760, 800);
-  await until("window.innerWidth <= 760 && getComputedStyle(document.querySelector('.download-preview-panel')).position === 'static'");
+  await until("window.innerWidth <= 760 && !bottomPlayer.classList.contains('hidden')");
   assert.equal(await run("document.querySelector('.download-queue-layout').scrollWidth <= document.querySelector('.download-queue-layout').clientWidth"), true);
   win.setContentSize(1440, 900);
-  await until("window.innerWidth >= 1400 && getComputedStyle(document.querySelector('.download-preview-panel')).position === 'sticky'");
+  await until("window.innerWidth >= 1400 && bottomPlayerAudio.src.startsWith('blob:')");
+  await run("bottomPlayerNext.click()");
+  await until("bottomPlayerTitle.textContent === 'Sample'");
+  await run("bottomPlayerPrevious.click()");
+  await until("bottomPlayerTitle.textContent.includes('142bpm')");
   if (process.env.WAVS_DOWNLOADS_PREVIEW) {
     const fs = require('node:fs');
     const target = process.env.WAVS_DOWNLOADS_PREVIEW;

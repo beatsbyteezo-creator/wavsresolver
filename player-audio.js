@@ -6,7 +6,9 @@ window.PreviewAudio = (() => {
   const decoder = new OfflineAudioContext(2, 1, sampleRate);
 
   async function decode(url) {
-    const data = await window.wavsResolver.loadWaveformAudio(url);
+    const data = url.startsWith('blob:')
+      ? await fetch(url).then(response => response.arrayBuffer())
+      : await window.wavsResolver.loadWaveformAudio(url);
     return decoder.decodeAudioData(data);
   }
 

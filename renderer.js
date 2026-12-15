@@ -1763,11 +1763,7 @@ function updateCatalogNavigation() {
   const exploreView = !favoritesView && !homeView && !downloadsActive;
   document.body.classList.toggle('downloads-active', downloadsActive);
   downloadsView.classList.toggle('hidden', !downloadsActive);
-  if (!downloadsActive) {
-    downloadPreviewRequest++;
-    downloadPreview.pause();
-    downloadPreviewStatus.hidden = true;
-  }
+  if (!downloadsActive && downloadPreviewKey) stopBottomPlayer();
   if (downloadsActive) renderDownloadQueue();
   downloadsNavigationButton.classList.toggle('is-active', downloadsActive);
   if (downloadsActive) downloadsNavigationButton.setAttribute('aria-current', 'page');
@@ -2115,8 +2111,8 @@ function updateBottomPlayer() {
   bottomPlayerToggle.title = playbackLabel;
   bottomPlayerRepeat.classList.toggle('is-active', bottomPlayerAudio.loop);
   bottomPlayerRepeat.setAttribute('aria-pressed', String(bottomPlayerAudio.loop));
-  bottomPlayerPrevious.disabled = Boolean(activePackPreviewId) || findAdjacentPlayableSample(-1) < 0;
-  bottomPlayerNext.disabled = Boolean(activePackPreviewId) || findAdjacentPlayableSample(1) < 0;
+  bottomPlayerPrevious.disabled = downloadPreviewKey ? !adjacentDownload(-1) : Boolean(activePackPreviewId) || findAdjacentPlayableSample(-1) < 0;
+  bottomPlayerNext.disabled = downloadPreviewKey ? !adjacentDownload(1) : Boolean(activePackPreviewId) || findAdjacentPlayableSample(1) < 0;
   if (activePackPreviewCard) {
     const previewButton = activePackPreviewCard.querySelector('.catalog-preview-button');
     activePackPreviewCard.classList.toggle('is-previewing', !bottomPlayerAudio.paused);
@@ -2194,6 +2190,12 @@ function showBottomPlayer() {
 }
 
 function stopBottomPlayer() {
+  downloadPreviewRequest++;
+  downloadPreviewKey = '';
+  pendingSeek = null;
+  selectDownloadRow(null);
+  if (downloadPreviewBlob) URL.revokeObjectURL(downloadPreviewBlob);
+  downloadPreviewBlob = '';
   activePackPreviewCard?.classList.remove('is-previewing');
   activePackPreviewCard?.querySelector('.catalog-preview-button')?.setAttribute('aria-pressed', 'false');
   activePackPreviewCard = null;
@@ -2335,6 +2337,7 @@ function renderSample(sample, pack, index, searchResult = false) {
      ? `<canvas class="sample-waveform waveform-loading" data-url="${escapeHtml(sample.mp3)}" data-sample-index="${index}" role="slider" aria-label="Posição da prévia da sample" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true" tabindex="-1"></canvas>`
     : '<span class="sample-waveform-empty">Sem prévia</span>';
   const downloaded = sample.mp3 && downloadedUrls.has(downloadUrlKey(sample.mp3));
+  if (downloaded && cover) saveDownloadCover(downloadUrlKey(sample.mp3), cover);
   const saved = savedSamples.some((entry) => entry.key === sampleKey(sample, pack));
   const player = sample.mp3
     ? `<button class="sample-download" type="button" data-url="${escapeHtml(sample.mp3)}" data-title="${escapeHtml(sample.title)}" data-tempo="${escapeHtml(sample.tempo || '')}" data-author="${escapeHtml(author)}" title="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}" aria-label="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}"><span aria-hidden="true">${downloaded ? '✓' : '↓'}</span><span class="sample-download-label">${downloaded ? 'Baixado' : 'Baixar MP3'}</span></button>`
@@ -2403,6 +2406,9 @@ function filterPackSamples() {
 function renderPack(result) {
   const pack = result.pack;
   currentPack = result;
+  for (const sample of result.samples) {
+    if (sample.mp3 && downloadedUrls.has(downloadUrlKey(sample.mp3))) saveDownloadCover(downloadUrlKey(sample.mp3), coverUrl(pack));
+  }
   sampleFilters.clear();
   currentSamplePage = 0;
   const cover = coverUrl(pack);
@@ -2559,6 +2565,25 @@ function downloadSize(bytes) {
   return `${(bytes / unit[0]).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${unit[1]}`;
 }
 
+function saveDownloadCover(key, cover) {
+  if (!cover?.startsWith('https://')) return;
+  try { localStorage.setItem('wavs-download-cover:' + key, cover); } catch {}
+}
+
+function downloadCover(key) {
+  try {
+    const cover = localStorage.getItem('wavs-download-cover:' + key);
+    if (cover?.startsWith('https://')) return cover;
+  } catch {}
+  return savedSamples.find(sample => sample.mp3 === key)?.thumb || '';
+}
+
+let visibleDownloads = [];
+function adjacentDownload(direction) {
+  const index = visibleDownloads.findIndex(entry => entry.key === downloadPreviewKey);
+  return index < 0 ? null : visibleDownloads[index + direction];
+}
+
 function renderDownloadQueue() {
   const query = downloadQueueSearch.value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
   const compareRecent = (a, b) => (b.downloadedAt || b.startedAt || 0) - (a.downloadedAt || a.startedAt || 0) || b.id - a.id;
@@ -2570,6 +2595,8 @@ function renderDownloadQueue() {
       if (downloadQueueSort.value === 'bpm') return (a.bpm ?? Infinity) - (b.bpm ?? Infinity) || compareRecent(a.entry, b.entry);
       return compareRecent(a.entry, b.entry);
     });
+  visibleDownloads = entries.map(item => item.entry).filter(entry => ['completed', 'existing'].includes(entry.state));
+  if (downloadPreviewKey) updateBottomPlayer();
   downloadQueueEmpty.classList.toggle('hidden', entries.length > 0);
   downloadQueueEmpty.textContent = downloadQueue.size ? 'Nenhum download corresponde à busca.' : 'Nenhum download ainda. As prévias que você baixar aparecem aqui.';
   for (const canvas of downloadQueueList.querySelectorAll('.download-waveform')) canvas.realWaveform?.destroy();
@@ -2579,8 +2606,12 @@ function renderDownloadQueue() {
       : ({ active: 'Baixando…', completed: 'Concluído', existing: 'Já existe na pasta', cancelled: 'Cancelado', failed: 'Falhou' })[entry.state];
     const message = entry.message ? ' · ' + entry.message : '';
     const ready = ['completed', 'existing'].includes(entry.state);
+    const cover = ready && downloadCover(entry.key);
+    const art = cover
+      ? `<img class="sample-cover" src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">`
+      : '<span class="sample-cover sample-cover-fallback" aria-hidden="true">W</span>';
     const actions = ready
-      ? `<button type="button" class="destination-button download-list-play" title="Ouvir prévia" aria-label="Ouvir prévia" data-preview-download="${entry.id}">${downloadPlayIcon}<span class="download-pause" aria-hidden="true">Ⅱ</span></button><canvas class="download-waveform" role="slider" aria-label="Posição da prévia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></canvas><button type="button" class="destination-button download-list-folder" data-show-download="${entry.id}">Mostrar na pasta</button>`
+      ? `<button type="button" class="destination-button download-list-play" title="Ouvir prévia" aria-label="Ouvir prévia" data-preview-download="${entry.id}">${downloadPlayIcon}<span class="download-pause" aria-hidden="true">Ⅱ</span></button>${art}<canvas class="download-waveform" role="slider" aria-label="Posição da prévia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"></canvas><button type="button" class="destination-button download-list-folder" data-show-download="${entry.id}">Mostrar na pasta</button>`
       : entry.state === 'failed' || entry.state === 'cancelled'
         ? `<button class="destination-button download-list-folder" type="button" data-retry-download="${entry.id}">Tentar novamente</button>` : '';
     const metadata = [downloadSize(entry.size), entry.downloadedAt > 0 ? downloadDateFormat.format(entry.downloadedAt) : '', bpm ? `${bpm} BPM` : ''].filter(Boolean);
@@ -2601,6 +2632,7 @@ function finishQueuedDownload(entry, state, message = '') {
   entry.message = message;
   if (state === 'completed' || state === 'existing') {
     downloadedUrls.add(entry.key);
+    saveDownloadCover(entry.key, entry.cover);
     updateDownloadedSampleControls(entry.key);
     for (const old of downloadQueue.values()) {
       if (old.key === entry.key && old.id !== entry.id) downloadQueue.delete(old.id);
@@ -2610,7 +2642,7 @@ function finishQueuedDownload(entry, state, message = '') {
   renderDownloadQueue();
 }
 
-async function requestQueuedDownload(url, title, tempo, author, folder = '', retry = null) {
+async function requestQueuedDownload(url, title, tempo, author, folder = '', retry = null, cover = '') {
   let key = url;
   try {
     const normalized = new URL(url);
@@ -2618,7 +2650,7 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
     key = normalized.href;
   } catch {}
   if (downloadsByUrl.has(key)) return { status: 'already-exists', alreadyInProgress: true };
-  const entry = retry || { id: ++nextDownloadQueueId, key, title: title || 'Prévia WAVS', args: [url, title, tempo, author, folder] };
+  const entry = retry || { id: ++nextDownloadQueueId, key, cover, title: title || 'Prévia WAVS', args: [url, title, tempo, author, folder] };
   Object.assign(entry, { state: 'active', message: '', received: 0, total: 0, startedAt: Date.now() });
   downloadQueue.set(entry.id, entry);
   downloadsByUrl.set(key, entry);
@@ -2643,9 +2675,7 @@ async function requestQueuedDownload(url, title, tempo, author, folder = '', ret
   }
 }
 
-const downloadPreview = document.querySelector('#download-preview');
-const downloadPreviewTitle = document.querySelector('#download-preview-title');
-const downloadPreviewStatus = document.querySelector('#download-preview-status');
+const downloadPreview = bottomPlayerAudio;
 let downloadPreviewRequest = 0;
 let downloadPreviewKey = '';
 let downloadPreviewBlob = '';
@@ -2654,7 +2684,7 @@ let currentDownloadRow;
 let pendingSeek = null;
 
 function syncDownloadPlayback() {
-  if (!currentDownloadRow) return;
+  if (!currentDownloadRow || !downloadPreviewKey) return;
   const playing = !downloadPreview.paused;
   currentDownloadRow.classList.toggle('is-playing', playing);
   const button = currentDownloadRow.querySelector('[data-preview-download]');
@@ -2723,40 +2753,39 @@ downloadPreview.addEventListener('loadedmetadata', () => {
 });
 
 async function playDownloadedPreview(entry, fraction = null) {
+  if (!entry) return;
   if (downloadPreviewKey === entry.key && !downloadPreview.paused && fraction === null) {
     downloadPreview.pause();
     return;
   }
+  const switching = downloadPreviewKey !== entry.key;
+  if (switching) stopBottomPlayer();
   pendingSeek = fraction;
-  downloadPreview.closest('.download-preview-panel').classList.add('has-preview');
-  stopBottomPlayer();
   const request = ++downloadPreviewRequest;
-  downloadPreviewTitle.textContent = entry.title;
-  downloadPreviewStatus.hidden = true;
-  if (downloadPreviewKey !== entry.key) {
-    downloadPreview.pause();
-    downloadPreview.removeAttribute('src');
-    downloadPreview.load();
-    downloadPreview.classList.add('hidden');
-    if (downloadPreviewBlob) URL.revokeObjectURL(downloadPreviewBlob);
-    downloadPreviewBlob = '';
-    downloadPreviewKey = '';
-    downloadPreviewStatus.textContent = 'Carregando prévia…';
-    downloadPreviewStatus.hidden = false;
+  if (switching) {
     let bytes;
-    try { bytes = await window.wavsResolver.readDownloadedPreview(entry.key); } catch { /* Keep the existing online preview as fallback. */ }
-    if (request !== downloadPreviewRequest) return;
+    try { bytes = await window.wavsResolver.readDownloadedPreview(entry.key); } catch { /* Use the online preview if the local file is unavailable. */ }
+    if (request !== downloadPreviewRequest || downloadsView.classList.contains('hidden')) return;
     if (bytes?.byteLength) downloadPreviewBlob = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
-    downloadPreview.src = downloadPreviewBlob || entry.key;
+    const source = downloadPreviewBlob || entry.key;
     downloadPreviewKey = entry.key;
-    downloadPreview.classList.remove('hidden');
+    bottomPlayerTitle.textContent = entry.title;
+    bottomPlayerSubtitle.textContent = [downloadPreviewBlob ? 'Downloads' : 'Prévia online', downloadBpm(entry) && downloadBpm(entry) + ' BPM'].filter(Boolean).join(' · ');
+    const cover = downloadCover(entry.key);
+    bottomPlayerCover.classList.toggle('hidden', !cover);
+    bottomPlayerCoverFallback.classList.toggle('hidden', Boolean(cover));
+    if (cover) bottomPlayerCover.src = cover;
+    downloadPreview.src = source;
+    window.PreviewTools.setTrack({ mp3: source, tempo: downloadBpm(entry) });
+    downloadPreview.load();
+    mountWaveform(bottomPlayerWaveform, source);
+    showBottomPlayer();
+    updateBottomPlayer();
   }
   selectDownloadRow(downloadQueueList.querySelector('[data-download-entry="' + entry.id + '"]'));
-  downloadPreviewStatus.hidden = true;
-  try { await downloadPreview.play(); } catch {
+  try { await downloadPreview.play(); } catch (error) {
     if (request !== downloadPreviewRequest) return;
-    downloadPreviewStatus.textContent = 'Não consegui reproduzir esta prévia.';
-    downloadPreviewStatus.hidden = false;
+    if (error.name !== 'AbortError') setDownloadStatus('Não consegui reproduzir esta prévia.');
   }
 }
 downloadQueueList.addEventListener('dragstart', (event) => {
@@ -2793,10 +2822,10 @@ async function downloadSample(button) {
   const sampleCover = button.closest('.sample')?.querySelector('.sample-cover');
   const presentation = {
     title: String(button.dataset.title || 'Sample').replace(/\.(?:mp3|wav)$/i, ''),
-    cover: sampleCover?.src || bottomPlayerCover.src || ''
+    cover: sampleCover?.src || (!button.closest('.sample') && !bottomPlayerCover.classList?.contains('hidden') ? bottomPlayerCover.src : '')
   };
   try {
-    const result = await requestQueuedDownload(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author);
+    const result = await requestQueuedDownload(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author, '', null, presentation.cover);
     if (result.status === 'started') {
       activeDownloadId = result.downloadId;
       downloadPresentations.set(result.downloadId, presentation);
@@ -2901,7 +2930,7 @@ async function downloadEntirePack(button) {
       let result;
       try {
         result = await requestQueuedDownload(
-          sample.mp3, filenameTitle, sample.tempo || '', author, pack.title || 'WAVS Pack'
+          sample.mp3, filenameTitle, sample.tempo || '', author, pack.title || 'WAVS Pack', null, cover
         );
       } catch (error) {
         task.currentSampleUrl = '';
@@ -3314,10 +3343,12 @@ bottomPlayerToggle.addEventListener('click', () => {
   else bottomPlayerAudio.pause();
 });
 bottomPlayerPrevious.addEventListener('click', () => {
+  if (downloadPreviewKey) return void playDownloadedPreview(adjacentDownload(-1));
   const previousIndex = findAdjacentPlayableSample(-1);
   if (previousIndex >= 0) playSample(previousIndex);
 });
 bottomPlayerNext.addEventListener('click', () => {
+  if (downloadPreviewKey) return void playDownloadedPreview(adjacentDownload(1));
   const nextIndex = findAdjacentPlayableSample(1);
   if (nextIndex >= 0) playSample(nextIndex);
 });
@@ -3345,6 +3376,11 @@ window.addEventListener('keydown', (event) => {
   const target = event.target;
   if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, button, a'))) return;
   if (target === bottomPlayerWaveform || target.matches?.('.sample-waveform, .download-waveform, audio')) return;
+  if (downloadPreviewKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    void playDownloadedPreview(adjacentDownload(event.key === 'ArrowRight' ? 1 : -1));
+    return;
+  }
   const listVisible = !creatorProfile && (currentPack || sampleSearchList.getClientRects().length);
   if (listVisible && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     const direction = event.key === 'ArrowLeft' ? -1 : 1;
