@@ -102,7 +102,7 @@
     return peaks.map((p) => Math.pow(p / top, 0.75));
   }
 
-  async function getPeaks(url, bars) {
+  async function getPeaks(url, bars, loadAudio = fetchAudio) {
     bars = bars || DEFAULT_BARS;
     const key = url + '|' + bars;
     if (memory.has(key)) return memory.get(key);
@@ -115,7 +115,7 @@
     }
 
     const promise = schedule(async () => {
-      const buffer = await fetchAudio(url);
+      const buffer = await loadAudio(url);
       const audio = await getCtx().decodeAudioData(buffer);
       const peaks = computePeaks(audio, bars);
       if (persistent) writeCache(key, peaks);
@@ -254,7 +254,7 @@
       if (loaded || destroyed) return;
       loaded = true;
       try {
-        peaks = await getPeaks(url, bars);
+        peaks = await getPeaks(url, bars, opts.loadAudio);
         geometry = null;
         if (!destroyed) opts.onLoad?.();
       } catch (e) {

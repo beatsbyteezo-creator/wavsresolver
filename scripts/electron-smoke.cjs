@@ -243,6 +243,14 @@ async function checkApp() {
   assert.equal(await run('downloadQueueList.children.length'), 1);
   await run("downloadQueueList.querySelector('[data-preview-download]').click()");
   await until("downloadPreview.src.startsWith('blob:') && downloadPreview.currentTime > 0 && !downloadPreview.paused");
+  await run("downloadQueueList.querySelector('[data-preview-download]').click()");
+  await until("downloadPreview.paused && !downloadQueueList.querySelector('.is-playing')");
+  await run(`(() => {
+    const wave = downloadQueueList.querySelector('.download-waveform');
+    const rect = wave.getBoundingClientRect();
+    wave.dispatchEvent(new MouseEvent('click', { clientX: rect.left + rect.width * .65, bubbles: true }));
+  })()`);
+  await until('Math.abs(downloadPreview.currentTime / downloadPreview.duration - .65) < .02');
   await run("downloadQueueList.querySelector('[data-drag-download]').dispatchEvent(new Event('dragstart',{bubbles:true,cancelable:true}))");
   assert.equal(draggedDownload, 'https://cdn.wavs.com/new.mp3');
   await run("downloadQueueSearch.value=''; downloadQueueSearch.dispatchEvent(new Event('input'))");
