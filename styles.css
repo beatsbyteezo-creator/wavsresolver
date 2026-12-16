@@ -4445,3 +4445,86 @@ body.home-landing[data-theme="light"] {
   .home-landing .catalog-heading .creator-search-field { grid-column:1 / -1; }
   .home-landing #recent-genres:not(.hidden) { margin-right:0; }
 }
+
+/* Neutral controls on black */
+body[data-theme="dark"] {
+  --control-face: #1c1c1c;
+  --control-edge: #363636;
+  --control-ink: #f2f2f2;
+  --control-popover: #191919;
+  --control-active: #383838;
+  --control-mark: #fff;
+  --control-hover: #292929;
+}
+body[data-theme="dark"] :is(.custom-select-trigger, .custom-select-menu, .custom-select-option,
+  .pack-navigation .back-home-button, .creator-back, .destination-button, .catalog-more,
+  .pack-actions button, .density-toggle, .player-tools-bar button) {
+  border-radius: 7px;
+  box-shadow: none;
+}
+body[data-theme="dark"] .custom-select-menu {
+  background: var(--control-popover);
+  border: 1px solid var(--control-edge);
+  box-shadow: 0 10px 24px #0009;
+}
+body[data-theme="dark"] .custom-select-control.is-open .custom-select-trigger { border-color: #666; }
+body[data-theme="dark"] :is(.catalog-filter-scope, .catalog-search-controls .filter-field > span,
+  .pack-release-date, .pack-description-toggle, .sample-filter-status, .bottom-player-time, .bottom-player-volume) {
+  color: #ccc;
+}
+body[data-theme="dark"].pack-view-active .sample-toolbar { background: #000; }
+body[data-theme="dark"].pack-view-active .sample-toolbar .sample-search,
+body[data-theme="dark"] #packs-view .catalog-search-row {
+  background: var(--control-face);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: none;
+}
+body[data-theme="dark"] .pack-panel .sample-search input::placeholder { color: #bbb; }
+body[data-theme="dark"] :is(.sample-search, .catalog-search-row):focus-within {
+  outline: 1px solid #aaa;
+  outline-offset: 1px;
+}
+body[data-theme="dark"] :is(.pack-panel, .sample-search-results) .sample-list .sample { background: #131313; }
+body[data-theme="dark"] :is(.pack-panel, .sample-search-results) .sample-list .sample:hover { background: #1e1e1e; }
+body[data-theme="dark"] :is(.pack-panel, .sample-search-results) .sample-list .sample:has(.sample-play.is-playing) {
+  background: #303030;
+}
+body[data-theme="dark"] .sample-list .sample :is(.sample-actions button, .sample-play:not(.is-playing)),
+body[data-theme="dark"] .pack-actions .pack-favorite,
+body[data-theme="dark"] .samples-head .density-toggle,
+body[data-theme="dark"] #bottom-player .player-tools button {
+  color: #eee;
+  background: #ffffff14;
+  border-color: transparent;
+}
+body[data-theme="dark"] .sample-list .sample .sample-actions button[aria-pressed="true"],
+body[data-theme="dark"] .pack-actions .pack-favorite.is-saved { color: #ffafc9; }
+body[data-theme="dark"] #bottom-player { background: #181818; border-color: #323232; }
+body[data-theme="dark"] #bottom-player .player-tool-options { background: #202020; border-color: #444; }
+body[data-theme="dark"] #bottom-player .player-tool-options :is(input, select) { background-color: #111; color: #fff; }
+body[data-theme="dark"] #bottom-player .bottom-player-volume input { accent-color: white; }
+body[data-theme="dark"] #packs-view .catalog-search-submit,
+body[data-theme="dark"].pack-view-active .pack-actions .pack-download,
+body[data-theme="dark"] :is(.pack-panel, .sample-search-results) .sample-list .sample-play.is-playing,
+body[data-theme="dark"] #bottom-player .bottom-player-toggle,
+body[data-theme="dark"] #bottom-player .player-tools button:is(.is-active, [aria-expanded="true"]),
+body[data-theme="dark"] .samples-head .density-toggle[aria-pressed="true"],
+body[data-theme="dark"] .sample-list .sample-detail[aria-pressed="true"] {
+  background: #f5f5f5;
+  color: #111;
+  border-color: transparent;
+  box-shadow: none;
+}
+body[data-theme="dark"] :is(.pack-actions, .sample-list, .samples-head, #bottom-player, .catalog-search-row) button:enabled:hover {
+  filter: brightness(1.25);
+}
+body[data-theme="dark"] :is(.pack-panel, .catalog-heading, .sample-list, #bottom-player) button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+body[data-theme="dark"] #explore-feed .feature-actions button { background: #303030; border-radius: 7px; }
+body[data-theme="dark"] #explore-feed .feature-actions .catalog-preview-button { background: #f5f5f5; color: #111; }
+body[data-theme="dark"] #bottom-player .bottom-player-volume input::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #eee var(--volume-level, 70%), #666 var(--volume-level, 70%));
+}
