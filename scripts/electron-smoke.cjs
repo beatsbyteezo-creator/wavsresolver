@@ -41,7 +41,7 @@ async function checkApp() {
   });
   const run = (code) => win.webContents.executeJavaScript(code);
   async function until(condition) {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    for (let attempt = 0; attempt < 160; attempt += 1) {
       if (await run(condition)) return;
       await new Promise((resolve) => setTimeout(resolve, 35));
     }
@@ -52,7 +52,7 @@ async function checkApp() {
     'load-catalog-genres': [], 'get-downloaded-samples': [
       { url: 'https://cdn.wavs.com/old.mp3', title: 'HOSPITAL 84', filename: 'HOSPITAL 84.mp3', size: 1024, downloadedAt: Date.UTC(2026, 0, 1, 12) },
       { url: 'https://cdn.wavs.com/new.mp3', title: 'Faixa longa de demonstração 142bpm_v3', filename: 'Faixa 142bpm_v3.mp3', size: 1048576, downloadedAt: Date.UTC(2026, 0, 2, 12) }
-    ], 'get-app-preferences': {}, 'get-app-version': '1.2.24', 'get-favorite-packs': [],
+    ], 'get-app-preferences': {}, 'get-app-version': '2.0.0', 'get-favorite-packs': [],
     'get-sample-download-directory': 'C:/Samples',
     'choose-sample-download-directory': { path: 'C:/Nova pasta', cancelled: false },
     'acknowledge-app-update': { ok: true }
@@ -108,7 +108,15 @@ async function checkApp() {
   await win.loadFile(path.join(root, 'index.html'));
   await until("document.querySelector('#startup:not([hidden]) .startup-sleeve')?.offsetWidth > 0");
   await until("matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('.startup-record').getAnimations().some(a => a.currentTime > 100)");
+  if (!await run("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+    await until("document.querySelector('#startup small')?.textContent === 'Carregando packs'");
+  }
+  await until("appVersionLabel.textContent === 'v2.0'");
+  assert.equal(await run("formatDisplayVersion('2.1.0')"), '2.1');
   releaseCatalog();
+  if (!await run("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+    await until("document.querySelector('#startup small')?.textContent === 'Bem-vindo ao WavsResolver'");
+  }
   await until("!document.getElementById('startup')");
   assert.equal(nativeImage.createFromPath(path.join(root, 'wavs.png')).isEmpty(), false);
   const logos = await run(`(async () => {

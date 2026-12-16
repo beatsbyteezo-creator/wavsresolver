@@ -3686,20 +3686,43 @@ function openCatalogAfterUpdateCheck() {
   if (catalogStarted) return;
   catalogStarted = true;
   const intro = document.getElementById('startup');
+  const loading = Promise.allSettled([loadNewPacks(), loadDiscoveryPacks('all', 'Todos os packs')]);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   intro.hidden = false;
+  const label = intro.querySelector('small');
   const dismiss = () => {
     clearTimeout(limit);
     window.removeEventListener('keydown', dismiss);
+    document.removeEventListener('visibilitychange', dismiss);
     intro.remove();
   };
-  const limit = setTimeout(dismiss, 5000);
+  const limit = setTimeout(dismiss, 8000);
   intro.addEventListener('pointerdown', dismiss, { once: true });
   window.addEventListener('keydown', dismiss, { once: true });
-  Promise.allSettled([loadNewPacks(), loadDiscoveryPacks('all', 'Todos os packs')]).then(() => {
+  document.addEventListener('visibilitychange', dismiss, { once: true });
+  if (reduced) {
+    label.textContent = 'Carregando packs';
+    loading.then(dismiss);
+    return;
+  }
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const stage = text => {
+    label.textContent = text;
+    label.animate([{ opacity: 0 }, { opacity: .8 }], { duration: 180 });
+  };
+  async function playIntro() {
+    await wait(950);
     if (!intro.isConnected) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return dismiss();
-    intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = dismiss;
-  });
+    stage('Carregando packs');
+    await Promise.all([loading, wait(1400)]);
+    if (!intro.isConnected) return;
+    if (catalogPacks.length || discoveryPacks.length) {
+      stage('Bem-vindo ao WavsResolver');
+      await wait(1050);
+    }
+    if (intro.isConnected) intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).onfinish = dismiss;
+  }
+  void playIntro();
 }
 
 const downloadsUpdateNotes = [
