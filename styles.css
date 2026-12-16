@@ -4556,6 +4556,57 @@ body[data-theme="dark"] .catalog-media-shell .catalog-preview-button:is(:hover, 
   color: #111;
 }
 
+body[data-theme="dark"] {
+  --accent: #eee;
+  --accent-light: #fff;
+  --catalog-label: #d4d4d4;
+}
+body[data-theme="dark"] #packs-view #catalog-search-submit {
+  background: #363636;
+  color: #fafafa !important;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  filter: none;
+}
+body[data-theme="dark"] #packs-view #catalog-search-submit:enabled:hover {
+  background: #292929;
+}
+body[data-theme="dark"] #packs-view #catalog-search-submit:enabled:active {
+  background: #222;
+}
+body[data-theme="dark"] #packs-view .catalog-creator-link { color: #ccc; }
+body[data-theme="dark"] #packs-view .catalog-creator-link:hover { color: #fff; text-decoration: underline; }
+body[data-theme="dark"] .loading-track { background: #292929; }
+body[data-theme="dark"] .loading-track::after {
+  background: linear-gradient(90deg, transparent, #bbb, transparent);
+}
+body[data-theme="dark"] #refresh-catalog { color: #ddd; }
+body[data-theme="dark"] #refresh-catalog:hover { color: #fff; background: #252525; }
+body[data-theme="dark"] :is(.back-button, .samples-pagination button, .creator-profile-pagination button,
+  .shelf-arrow, .download-list-folder, .download-list-drag, .cancel-download, .genre-pill:not(.is-active)) {
+  color: #eee; background: #212121; border-color: transparent;
+}
+body[data-theme="dark"] :is(.back-button, .samples-pagination button, .creator-profile-pagination button,
+  .shelf-arrow, .download-list-folder, .download-list-drag, .cancel-download, .genre-pill:not(.is-active)):enabled:hover {
+  background: #333;
+}
+body[data-theme="dark"] .download-queue .download-list-play,
+body[data-theme="dark"] .app-update-actions .app-update-now,
+body[data-theme="dark"] #bottom-player-repeat[aria-pressed="true"] {
+  background: #eee; color: #111 !important; border-color: transparent; box-shadow: none;
+}
+body[data-theme="dark"] .download-queue .download-list-play:hover,
+body[data-theme="dark"] .app-update-actions .app-update-now:hover:enabled,
+body[data-theme="dark"] :is(.pack-panel, .sample-search-results) .sample-list .sample-play.is-playing:hover {
+  background: white; color: #111;
+}
+body[data-theme="dark"] .download-queue .download-pause { color: #111; }
+body[data-theme="dark"] .catalog-card :is(.catalog-arrow,.favorite-pack-button) { background:#101010dc; }
+body[data-theme="dark"] :is(.download-destination, .download-queue-toolbar input, .catalog-page-jump input) {
+  background: #191919; border-color: #333;
+}
+body[data-theme="dark"] button:focus-visible { outline-color: #eee; }
+
 /* First catalog load */
 #startup:not([hidden]) {
   position:fixed; inset:env(titlebar-area-height, 0px) 0 0; z-index:2400;
