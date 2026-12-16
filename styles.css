@@ -4316,8 +4316,8 @@ select option:checked::after { content: "✓"; margin-left: auto; color: var(--c
   font-weight: 700;
 }
 #explore-feed .feature-actions .catalog-preview-button { color: #221736; background: #b49afa; min-width: 85px; justify-content: center; }
-#explore-feed .catalog-preview-button::before { content: "▶  Ouvir"; }
-#explore-feed .catalog-preview-button[aria-pressed="true"]::before { content: "Ⅱ  Pausar"; }
+#explore-feed .feature-actions .catalog-preview-button::before { content: "▶  Ouvir"; }
+#explore-feed .feature-actions .catalog-preview-button[aria-pressed="true"]::before { content: "Ⅱ  Pausar"; }
 #explore-feed .explore-strip { scrollbar-width: none; }
 #explore-feed .feature-actions button:hover { filter: brightness(1.15); }
 #explore-feed .recent-list { grid-auto-columns: calc((100% - 70px) / 6); }
@@ -4527,4 +4527,31 @@ body[data-theme="dark"] #explore-feed .feature-actions button { background: #303
 body[data-theme="dark"] #explore-feed .feature-actions .catalog-preview-button { background: #f5f5f5; color: #111; }
 body[data-theme="dark"] #bottom-player .bottom-player-volume input::-webkit-slider-runnable-track {
   background: linear-gradient(to right, #eee var(--volume-level, 70%), #666 var(--volume-level, 70%));
+}
+
+/* Keep one focus indicator around the entire search field. */
+body[data-theme] .sample-search input:focus {
+  outline: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body[data-theme="light"] .sample-search:focus-within { outline: 1px solid #656565; }
+body[data-theme="dark"] :is(.back-home-button:not(.pack-favorite), .creator-back) {
+  color: #eee;
+  background: #1c1c1c;
+  border-color: transparent;
+  box-shadow: none;
+}
+body[data-theme="dark"] :is(.back-home-button:not(.pack-favorite), .creator-back):enabled:hover {
+  background: #303030;
+  border-color: transparent;
+}
+body[data-theme="dark"] .catalog-media-shell .catalog-preview-button {
+  background: #101010cf;
+  color: white;
+}
+body[data-theme="dark"] .catalog-media-shell .catalog-preview-button:is(:hover, [aria-pressed="true"]) {
+  background: #eee;
+  color: #111;
 }
