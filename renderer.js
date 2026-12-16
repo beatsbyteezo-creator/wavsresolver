@@ -652,7 +652,7 @@ async function playPackHoverPreview(card) {
   stopBottomPlayer();
   const requestId = ++packHoverRequestId;
   packHoverCard = card;
-  const pack = [catalogPacks, discoveryPacks, globalSearchPacks, favoritePacks]
+  const pack = [catalogPacks, discoveryPacks, globalSearchPacks, favoritePacks, explorePacks]
     .flat()
     .find((item) => String(item.id) === packId)
     || { id: packId, title: card.querySelector('.catalog-pack-title')?.textContent || 'Pack WAVS' };
@@ -879,7 +879,7 @@ function snapshotPack(pack) {
 }
 
 function findPackById(packId) {
-  return [...catalogPacks, ...discoveryPacks, ...globalSearchPacks, ...favoritePacks, ...(currentPack ? [currentPack.pack] : [])]
+  return [...catalogPacks, ...discoveryPacks, ...globalSearchPacks, ...favoritePacks, ...explorePacks, ...(currentPack ? [currentPack.pack] : [])]
     .find((pack) => String(pack.id) === String(packId));
 }
 
@@ -896,6 +896,7 @@ async function toggleFavoritePack(packId) {
       return;
     }
     favoritePacks = result.favoritePacks || [];
+    for (const list of exploreFeed.querySelectorAll('.recent-list')) renderPackCards(list, list.packs, { recent: true });
     updateFavoriteCount();
     updateCatalogNavigation();
     setStatus(result.saved ? 'Pack salvo neste computador.' : 'Pack removido dos salvos.', true);
@@ -975,7 +976,115 @@ const homeSortSelect = document.querySelector('#home-sort');
 
 function homeRecentPacks() { return sortRecentPacks(catalogPacks).slice(0, homeShelfSize); }
 
+const exploreFeed = document.querySelector('#explore-feed');
+let explorePacks = [];
+let exploreLoading = false;
+let exploreLoadedAt = 0;
+
+function exploreShelf(title, type) {
+  const section = document.createElement('section');
+  section.innerHTML = `<div class="shelf-heading"><h2>${escapeHtml(title)}</h2><div class="shelf-controls">
+    <button class="shelf-arrow" aria-label="Anteriores">←</button>
+    <button class="shelf-arrow" aria-label="Próximos">→</button></div></div>`;
+  const list = document.createElement('div');
+  list.className = 'explore-strip ' + type;
+  section.append(list);
+  section.querySelectorAll('button').forEach((button, index) => {
+    button.onclick = () => list.scrollBy({ left: (index ? 1 : -1) * list.clientWidth, behavior: 'smooth' });
+  });
+  exploreFeed.append(section);
+  return list;
+}
+
+function drawExploreFeed(feed) {
+  exploreFeed.replaceChildren();
+  explorePacks = feed.shelves.flatMap(shelf => shelf.packs);
+  if (feed.slides.length) {
+    const list = exploreShelf('Em destaque', 'explore-features');
+    for (const slide of feed.slides) {
+      if (!/^\/packs\/\d+$/.test(slide.href)) continue;
+      const id = slide.href.split('/').pop();
+      const artist = slide.creators?.[0]?.display || 'WAVS';
+      const image = catalogCoverUrl({ thumb: slide.image });
+      explorePacks.push({ id, title: slide.title, thumb: image, user: { display: artist } });
+      const card = document.createElement('article');
+      card.dataset.packId = id;
+      card.className = 'catalog-card explore-feature';
+      card.innerHTML = `<img src="${escapeHtml(image)}" alt=""><div><small>${escapeHtml(artist)}</small>
+        <h3>${escapeHtml(slide.title)}</h3><div class="feature-actions">
+        <button class="catalog-preview-button" aria-label="Ouvir prévia" aria-pressed="false"></button>
+        <button class="catalog-open" data-pack-id="${id}">Abrir pack ↗</button></div></div>`;
+      list.append(card);
+      bindPackOpenButtons(card);
+    }
+  }
+  const names = { 'In demand': 'Mais baixados do mês', 'Nothing but Royalty-Free': 'Packs royalty-free', 'The Deep End': 'Outros destaques' };
+  for (const [index, shelf] of feed.shelves.entries()) {
+    const list = exploreShelf(names[shelf.title] || shelf.title, 'recent-list');
+    list.packs = shelf.packs;
+    renderPackCards(list, shelf.packs, { recent: true });
+    if (index === 0 && feed.collections.length) {
+      const topics = exploreShelf('Buscar por estilo ou influência', 'explore-topics');
+      for (const title of feed.collections) {
+        const button = document.createElement('button');
+        button.className = 'genre-pill';
+        button.textContent = title;
+        button.onclick = () => {
+          catalogSearchInput.value = title;
+          catalogSearchInput.dispatchEvent(new Event('input'));
+          submitCatalogSearch();
+          appShell.scrollTop = 0;
+        };
+        topics.append(button);
+      }
+    }
+    if (index === 1 && feed.creators.length) {
+      const creators = exploreShelf('Criadores em alta', 'explore-creators');
+      for (const creator of feed.creators) {
+        const button = document.createElement('button');
+        button.innerHTML = `<img loading="lazy" alt="" src="${escapeHtml(creatorAvatarUrl(creator))}"><span>${escapeHtml(creator.display || creator.username)}</span>`;
+        button.onclick = () => openCreatorProfile(creator);
+        creators.append(button);
+      }
+    }
+  }
+  if (exploreFeed.childElementCount) exploreFeed.insertAdjacentHTML('beforeend', '<h2>Todos os packs</h2>');
+}
+
+async function refreshExplore(force = false) {
+  if (exploreLoading || exploreFeed.classList.contains('hidden')) return;
+  if (!force && Date.now() - exploreLoadedAt < 300000) return;
+  exploreLoading = true;
+  try {
+    if (!exploreFeed.childElementCount) {
+      try {
+        const last = JSON.parse(localStorage.getItem('wavs-explore-v1'));
+        if (last?.slides?.length || last?.shelves?.length) drawExploreFeed(last);
+      } catch { /* The cached feed is optional. */ }
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const feed = await window.wavsResolver.loadExploreFeed();
+      if (feed?.slides.length || feed?.shelves.length) {
+        drawExploreFeed(feed);
+        exploreLoadedAt = Date.now();
+        try { localStorage.setItem('wavs-explore-v1', JSON.stringify(feed)); } catch {}
+        return;
+      }
+      if (exploreFeed.classList.contains('hidden')) break;
+    }
+    exploreLoadedAt = Date.now() - 270000;
+  } catch { /* The regular catalog remains available offline. */ }
+  finally { exploreLoading = false; }
+}
+
 function renderHomeHighlights() {
+  const explore = sidebarSection === 'explore' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError
+    && (!genreFilterId || genreFilterId === 'all') && !catalogPeriodSelect.value && catalogSortSelect.value === 'newest';
+  exploreFeed.classList.toggle('hidden', !explore);
+  if (explore) {
+    catalogTitle.textContent = 'Explorar';
+    refreshExplore();
+  }
   const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
   const showHome = showGenres && (!genreFilterId || genreFilterId === 'all');
   document.body.classList.toggle('home-landing', showHome);
@@ -986,7 +1095,21 @@ function renderHomeHighlights() {
     renderPackCards(recentList, homeRecentPacks(), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
   }
   if (showHome) {
-    catalogTitle.textContent = 'Início';
+    catalogTitle.textContent = 'Encontre seu pr\u00f3ximo som.';
+    const art = document.querySelector('.home-art');
+    const covers = homeRecentPacks().slice(0, 9).map(catalogCoverUrl).filter(Boolean).reverse().slice(0, 3);
+    const key = JSON.stringify(covers);
+    if (art.dataset.covers !== key) {
+      art.dataset.covers = key;
+      art.replaceChildren(...covers.map(src => {
+        const img = new Image();
+        img.alt = '';
+        img.decoding = 'async';
+        img.onerror = () => img.remove();
+        img.src = src;
+        return img;
+      }));
+    }
     catalogDescription.textContent = 'Encontre seu próximo som no catálogo WAVS.';
   }
   const genres = [...catalogGenreSelect.options].slice(1).map((option) => option.value);
@@ -3044,7 +3167,10 @@ chooseSampleDestinationButton.addEventListener('click', async () => {
   }
 });
 
-refreshCatalogButton.addEventListener('click', () => loadNewPacks());
+refreshCatalogButton.addEventListener('click', () => {
+  refreshExplore(true);
+  loadNewPacks();
+});
 for (const link of [homeLink, document.querySelector('.sidebar-brand')]) {
   link.addEventListener('click', (event) => {
     event.preventDefault();

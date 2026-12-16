@@ -367,7 +367,7 @@ function getTitleBarStyle(theme) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#f2eff6' : '#192630', title: 'WavsResolver', autoHideMenuBar: true, show: false,
+    width: 1600, height: 1000, minWidth: 640, minHeight: 560, backgroundColor: appSettings.theme === 'light' ? '#ffffff' : '#000000', title: 'WavsResolver', autoHideMenuBar: true, show: false,
     icon: getAppIcon(),
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: getTitleBarStyle(appSettings.theme) } : {}),
     webPreferences: { partition: 'persist:wavs-personal', preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }
@@ -571,6 +571,43 @@ ipcMain.handle('load-pack', async (_event, link) => {
     return { ok: false, message: error.message || 'Não consegui carregar este pack agora.' };
   }
 });
+
+// Read only JSON from the public Explore page. Ignore unrelated page records.
+async function loadExploreFeed() {
+  const response = await fetch('https://wavs.com/explore', { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error('Explore indisponível');
+  const html = await response.text();
+  const chunks = [];
+  for (const match of html.matchAll(/<script[^>]*>self\.__next_f\.push\((.*?)\)<\/script>/gs)) {
+    try {
+      const [kind, data] = JSON.parse(match[1]);
+      if (kind === 1 && typeof data === 'string') chunks.push(data);
+    } catch { /* Ignore incomplete chunks. */ }
+  }
+  const feed = { slides: [], shelves: [], creators: [], collections: [] };
+  function visit(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (Array.isArray(node.slides)) feed.slides = node.slides.filter(slide => /^\/packs\/\d+$/.test(slide?.href));
+    if (Array.isArray(node.packs) && node.title) {
+      const packs = node.packs.filter(pack => /^\d+$/.test(pack?.id)).map(pack => ({
+        id: String(pack.id), title: pack.title, thumb: pack.thumb, audio_count: pack.audioCount,
+        user: pack.creator, genres: pack.genre ? [pack.genre] : []
+      }));
+      if (packs.length) feed.shelves.push({ title: node.title, packs });
+    }
+    if (Array.isArray(node.movers)) feed.creators = node.movers.map(item => item.creator).filter(Boolean);
+    if (Array.isArray(node.collections)) feed.collections = node.collections.map(item => item.title).filter(Boolean);
+    visit(node.children);
+  }
+  for (const line of chunks.join('').split('\n')) {
+    if (!/^[\da-f]+:\[/.test(line)) continue;
+    try { visit(JSON.parse(line.slice(line.indexOf(':') + 1))); } catch { /* Non-JSON page record. */ }
+  }
+  return feed;
+}
+
+ipcMain.handle('load-explore-feed', () => loadExploreFeed().catch(() => null));
 
 ipcMain.handle('load-catalog-genres', async () => {
   try {

@@ -66,6 +66,11 @@ async function checkApp() {
   ipcMain.handle('find-preview-drums', () => ({
     ok: true, drums: [{ url: 'https://cdn.wavs.com/drums.mp3', title: 'Bateria de teste', bpm: 120, matchedTempo: 120, start: 0, end: 1 }]
   }));
+  ipcMain.handle('load-explore-feed', () => ({
+    slides: [{ title: 'Destaque', href: '/packs/400' }],
+    shelves: [{ title: 'In demand', packs: rows(400) }],
+    creators: [], collections: ['Vintage']
+  }));
   ipcMain.handle('load-new-packs', () => catalog(snapshot, 1));
   ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
     ? { ok: false, message: 'Sem conexão no catálogo' }
@@ -186,6 +191,7 @@ async function checkApp() {
   await run('document.querySelector("#nav-explore").click()');
   await until("catalogList.children[0]?.dataset.packId === '1'");
 
+  await until("exploreFeed.querySelector('.explore-feature .catalog-open')?.dataset.packId === '400'");
   snapshot = 51;
   await run('loadNewPacks()');
   assert.equal(await run('catalogList.children[0].dataset.packId'), '51');

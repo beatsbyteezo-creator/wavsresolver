@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('wavsResolver', {
+  loadExploreFeed: () => ipcRenderer.invoke('load-explore-feed'),
   loadPack: (link) => ipcRenderer.invoke('load-pack', link),
   loadCatalogGenres: () => ipcRenderer.invoke('load-catalog-genres'),
   loadNewPacks: () => ipcRenderer.invoke('load-new-packs'),
