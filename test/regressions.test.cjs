@@ -173,7 +173,11 @@ test('o catálogo inicia durante a verificação silenciosa e não reinicia apó
     appUpdateState: 'checking',
     appUpdatePreviousFocus: null,
     catalogStarted: false,
-    loadNewPacks: () => { catalogRequests++; },
+    document: { getElementById: () => ({ hidden: true, addEventListener() {}, isConnected: true, remove() {} }) },
+    window: { addEventListener() {}, removeEventListener() {} },
+    setTimeout: () => 1, clearTimeout() {},
+    matchMedia: () => ({ matches: true }),
+    loadNewPacks: async () => { catalogRequests++; },
     loadDiscoveryPacks: () => { catalogRequests++; }
   });
   vm.runInContext(code, ctx);

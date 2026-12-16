@@ -3685,8 +3685,21 @@ function openCatalogAfterUpdateCheck() {
   appUpdatePreviousFocus = null;
   if (catalogStarted) return;
   catalogStarted = true;
-  loadNewPacks();
-  loadDiscoveryPacks('all', 'Todos os packs');
+  const intro = document.getElementById('startup');
+  intro.hidden = false;
+  const dismiss = () => {
+    clearTimeout(limit);
+    window.removeEventListener('keydown', dismiss);
+    intro.remove();
+  };
+  const limit = setTimeout(dismiss, 5000);
+  intro.addEventListener('pointerdown', dismiss, { once: true });
+  window.addEventListener('keydown', dismiss, { once: true });
+  Promise.allSettled([loadNewPacks(), loadDiscoveryPacks('all', 'Todos os packs')]).then(() => {
+    if (!intro.isConnected) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return dismiss();
+    intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }).onfinish = dismiss;
+  });
 }
 
 const downloadsUpdateNotes = [

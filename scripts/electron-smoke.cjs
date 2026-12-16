@@ -71,7 +71,12 @@ async function checkApp() {
     shelves: [{ title: 'In demand', packs: rows(400) }],
     creators: [], collections: ['Vintage']
   }));
-  ipcMain.handle('load-new-packs', () => catalog(snapshot, 1));
+  let releaseCatalog;
+  const initialLoad = new Promise(resolve => { releaseCatalog = resolve; });
+  ipcMain.handle('load-new-packs', async () => {
+    await initialLoad;
+    return catalog(snapshot, 1);
+  });
   ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
     ? { ok: false, message: 'Sem conexão no catálogo' }
     : catalog(page === 1 ? snapshot : 100 * page, page));
@@ -101,6 +106,10 @@ async function checkApp() {
   });
   win.webContents.session.webRequest.onBeforeRequest({ urls: [sampleUrl] }, (_details, done) => done({ cancel: true }));
   await win.loadFile(path.join(root, 'index.html'));
+  await until("document.querySelector('#startup:not([hidden]) .startup-sleeve')?.offsetWidth > 0");
+  await until("matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('.startup-record').getAnimations().some(a => a.currentTime > 100)");
+  releaseCatalog();
+  await until("!document.getElementById('startup')");
   assert.equal(nativeImage.createFromPath(path.join(root, 'wavs.png')).isEmpty(), false);
   const logos = await run(`(async () => {
     const logos = [...document.querySelectorAll('.window-title-mark, .brand-mark, .app-update-brand-mark')];
@@ -192,6 +201,10 @@ async function checkApp() {
   await until("catalogList.children[0]?.dataset.packId === '1'");
 
   await until("exploreFeed.querySelector('.explore-feature .catalog-open')?.dataset.packId === '400'");
+  await until("exploreFeed.querySelector('.catalog-media-shell .catalog-preview-button')");
+  assert.ok(await run(`[...exploreFeed.querySelectorAll('.catalog-media-shell .catalog-preview-button')].every(button =>
+    !button.title && button.getAttribute('aria-label') && getComputedStyle(button, '::before').content === 'none'
+    && button.querySelectorAll('svg').length === 2 && getComputedStyle(button.querySelector('.preview-icon-pause')).display === 'none')`));
   snapshot = 51;
   await run('loadNewPacks()');
   assert.equal(await run('catalogList.children[0].dataset.packId'), '51');
