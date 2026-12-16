@@ -116,8 +116,10 @@
           </section>
           <p id="catalog-empty" class="catalog-empty hidden">Nenhum pack encontrado. Tente mudar os filtros.</p>
           <p id="catalog-pagination-feedback" class="catalog-pagination-feedback" role="status"></p>
+          <div class="catalog-pager">
           <nav id="catalog-pagination" class="catalog-pagination hidden" aria-label="Páginas de Todos os Packs"></nav>
-          <form id="catalog-page-jump" class="catalog-page-jump hidden"><label for="catalog-page-number">Ir para a página</label><input id="catalog-page-number" type="number" inputmode="numeric" min="1" required><button type="submit">Ir</button></form>
+          <form id="catalog-page-jump" class="catalog-page-jump hidden"><label for="catalog-page-number">Ir para a página</label><input id="catalog-page-number" type="number" inputmode="numeric" min="1" required><button type="submit" aria-label="Ir para a p&#225;gina indicada">Ir &#8594;</button></form>
+          </div>
           <button id="catalog-more" class="catalog-more hidden" type="button">Mostrar mais packs</button>
         </div>
       </div>

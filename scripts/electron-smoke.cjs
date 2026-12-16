@@ -216,6 +216,9 @@ async function checkApp() {
   snapshot = 51;
   await run('loadNewPacks()');
   assert.equal(await run('catalogList.children[0].dataset.packId'), '51');
+  assert.ok(await run('catalogPageNumber.offsetWidth > 0 && catalogPageNumber.offsetWidth <= 80'));
+  await run("catalogPageNumber.value = '4'; catalogPageJump.requestSubmit()");
+  await until("genreFilterPage === 4 && !genreFilterLoading && catalogPageNumber.value === ''");
   await run('catalogPagination.querySelector("[data-catalog-page=\\"2\\"]").click()');
   await until('genreFilterPage === 2 && !genreFilterLoading');
   failCatalog = true;
