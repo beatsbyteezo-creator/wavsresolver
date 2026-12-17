@@ -58,6 +58,11 @@ async function checkApp() {
     'acknowledge-app-update': { ok: true }
   };
   for (const [channel, value] of Object.entries(fixed)) ipcMain.handle(channel, () => value);
+  let previewRequests = 0;
+  ipcMain.handle('load-pack-preview', () => {
+    previewRequests++;
+    return { ok: false, message: 'Falha de rede simulada' };
+  });
   let waveformRequests = 0;
   ipcMain.handle('load-waveform-audio', () => { waveformRequests += 1; return waveformFixture(); });
   ipcMain.handle('read-downloaded-preview', () => waveformFixture());
@@ -213,6 +218,17 @@ async function checkApp() {
   assert.ok(await run(`[...exploreFeed.querySelectorAll('.catalog-media-shell .catalog-preview-button')].every(button =>
     !button.title && button.getAttribute('aria-label') && getComputedStyle(button, '::before').content === 'none'
     && button.querySelectorAll('svg').length === 2 && getComputedStyle(button.querySelector('.preview-icon-pause')).display === 'none')`));
+  await run("window.testPreview = exploreFeed.querySelector('.catalog-media-shell .catalog-preview-button');void 0");
+  for (let i = 0; i < 2; i++) {
+    await run('testPreview.click()');
+    await until("testPreview.title && !testPreview.hasAttribute('aria-busy')");
+    assert.ok(await run("getComputedStyle(testPreview).display !== 'none'"));
+  }
+  assert.equal(previewRequests, 2);
+  await run('dismissDownloadStatus()');
+  await run("testPreview.click(); stopBottomPlayer()");
+  await until("!testPreview.hasAttribute('aria-busy')");
+  assert.ok(await run("!activePackPreviewCard && !bottomPlayerAudio.src"));
   snapshot = 51;
   await run('loadNewPacks()');
   assert.equal(await run('catalogList.children[0].dataset.packId'), '51');
@@ -267,10 +283,14 @@ async function checkApp() {
   assert.match(downloadRows[1].info, /1 MB.*142 BPM/);
   assert.match(downloadRows[2].info, /1 KB.*84 BPM/);
   assert.ok(downloadRows.every((row) => row.play === downloadRows[0].play && row.folder === downloadRows[0].folder));
+  await run("window.testWaves = [...downloadQueueList.querySelectorAll('canvas')].map(c=>c.realWaveform);void 0");
   await run("downloadQueueSort.value='bpm'; downloadQueueSort.dispatchEvent(new Event('change'))");
   assert.equal(await run("downloadQueueList.querySelector('strong').textContent"), 'HOSPITAL 84');
+  assert.ok(await run("[...downloadQueueList.querySelectorAll('canvas')].every(c=>testWaves.includes(c.realWaveform))"));
   await run("downloadQueueSearch.value='DEMONSTRACAO'; downloadQueueSearch.dispatchEvent(new Event('input'))");
   assert.equal(await run('downloadQueueList.children.length'), 1);
+  assert.equal(await run("document.getElementById('download-count').textContent"), '1 de 3');
+  assert.ok(await run("testWaves.includes(downloadQueueList.querySelector('canvas').realWaveform)"));
   await run("downloadQueueList.querySelector('[data-preview-download]').click()");
   await until("downloadPreview.src.startsWith('blob:') && downloadPreview.currentTime > 0 && !downloadPreview.paused");
   await run("downloadQueueList.querySelector('[data-preview-download]').click()");
@@ -291,14 +311,17 @@ async function checkApp() {
   await until("window.innerWidth >= 1400 && bottomPlayerAudio.src.startsWith('blob:')");
   await run("bottomPlayerNext.click()");
   await until("bottomPlayerTitle.textContent === 'Sample'");
-  await run("bottomPlayerPrevious.click()");
+  await run("window.formerPlay = currentDownloadRow.querySelector('[data-preview-download]'); bottomPlayerPrevious.click()");
+  assert.equal(await run('formerPlay.title'), 'Ouvir prévia');
   await until("bottomPlayerTitle.textContent.includes('142bpm')");
   if (process.env.WAVS_DOWNLOADS_PREVIEW) {
     const fs = require('node:fs');
     const target = process.env.WAVS_DOWNLOADS_PREVIEW;
     fs.mkdirSync(target, { recursive: true });
     const capture = async (name) => {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await until(`[...downloadQueueList.querySelectorAll('canvas')].every(c =>
+        c.getContext('2d').getImageData(0, Math.floor(c.height/2), c.width, 1).data.some(value => value))`);
+      await new Promise((resolve) => setTimeout(resolve, 850));
       fs.writeFileSync(path.join(target, name), (await win.capturePage()).toPNG());
     };
     await run("dismissDownloadStatus(); setStatus('')");

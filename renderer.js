@@ -611,15 +611,23 @@ function packCardMarkup(pack, { recent = false, compact = recent } = {}) {
   return `<article class="catalog-card" data-pack-id="${escapeHtml(pack.id)}"><div class="catalog-media-shell"><button class="catalog-open catalog-cover-button" type="button" title="Abrir detalhes do pack" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir detalhes do pack ${escapeHtml(pack.title)}"><span class="catalog-media">${coverMarkup}<span class="catalog-card-overlay">${pack.is_free ? '<span class="catalog-badge">GRÁTIS</span>' : ''}<span class="catalog-arrow" aria-hidden="true">↗</span></span></span></button><button class="catalog-preview-button" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Ouvir prévia de ${escapeHtml(pack.title)}" aria-pressed="false"><svg class="preview-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg><svg class="preview-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></button><button class="favorite-pack-button${saved ? ' is-saved' : ''}" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}" aria-pressed="${saved}" title="${saved ? 'Remover dos packs salvos' : 'Salvar pack'}">${saved ? '♥' : '♡'}</button></div><button class="catalog-open catalog-card-body" type="button" data-pack-id="${escapeHtml(pack.id)}" aria-label="Abrir pack ${escapeHtml(pack.title)}"><span class="catalog-pack-title">${escapeHtml(pack.title)}</span><span class="catalog-meta">${genres.slice(0, 2).map((genre) => `<span>${escapeHtml(genre)}</span>`).join('')}</span>${recent ? '' : ageMarkup}</button><div class="catalog-card-footer"><div class="catalog-card-author"><button class="catalog-creator-link${isNew && !recent ? ' is-new' : ''}" type="button" data-creator-id="${escapeHtml(creatorId)}" data-creator-username="${escapeHtml(creatorUsername)}" data-creator-display="${escapeHtml(creator)}" aria-label="Abrir perfil de ${escapeHtml(creator)}" title="${escapeHtml(creator)}">${creatorAvatarMarkup}<span>${escapeHtml(creator)}</span></button>${isNew && !recent ? '<span class="new-pack-badge">NEW</span>' : ''}</div>${recent ? `<div class="recent-card-meta">${ageMarkup}<span>${sampleCount}</span></div>` : `<span>${sampleCount}</span>`}</div></article>`;
 }
 
+function syncPackButton(card, playing) {
+  if (!card) return;
+  card.classList.toggle('is-previewing', playing);
+  const button = card.querySelector('.catalog-preview-button');
+  if (!button) return;
+  const title = card.querySelector('.catalog-pack-title, h3')?.textContent || 'pack';
+  button.setAttribute('aria-pressed', String(playing));
+  button.setAttribute('aria-label', (playing ? 'Pausar' : 'Ouvir') + ' prévia de ' + title);
+}
+
 function stopPackHoverPreview(card = null) {
   if (card && packHoverCard !== card && activePackPreviewCard !== card) return;
   const stopPlayer = Boolean(activePackPreviewCard && (!card || activePackPreviewCard === card));
   packHoverRequestId += 1;
   for (const previewCard of new Set([packHoverCard, activePackPreviewCard].filter(Boolean))) {
-    previewCard.classList.remove('is-previewing');
-    const previewButton = previewCard.querySelector('.catalog-preview-button');
-    previewButton?.setAttribute('aria-pressed', 'false');
-    if (previewButton) previewButton.setAttribute('aria-label', `Ouvir prévia de ${previewCard.querySelector('.catalog-pack-title')?.textContent || 'pack'}`);
+    previewCard.querySelector('.catalog-preview-button')?.removeAttribute('aria-busy');
+    syncPackButton(previewCard, false);
   }
   packHoverCard = null;
   activePackPreviewCard = null;
@@ -652,6 +660,9 @@ async function playPackHoverPreview(card) {
   stopBottomPlayer();
   const requestId = ++packHoverRequestId;
   packHoverCard = card;
+  const trigger = card.querySelector('.catalog-preview-button');
+  trigger.removeAttribute('title');
+  trigger.setAttribute('aria-busy', 'true');
   const pack = [catalogPacks, discoveryPacks, globalSearchPacks, favoritePacks, explorePacks]
     .flat()
     .find((item) => String(item.id) === packId)
@@ -678,24 +689,21 @@ async function playPackHoverPreview(card) {
     }
     showBottomPlayer();
     mountWaveform(bottomPlayerWaveform, url);
-    card.classList.add('is-previewing');
-    const previewButton = card.querySelector('.catalog-preview-button');
-    previewButton?.setAttribute('aria-pressed', 'true');
-    previewButton?.setAttribute('aria-label', `Parar prévia de ${pack.title || 'pack'}`);
-
     updateBottomPlayer();
     await bottomPlayerAudio.play();
   } catch (error) {
     if (requestId !== packHoverRequestId || packHoverCard !== card) return;
-    card.classList.remove('is-previewing');
-    card.querySelector('.catalog-preview-button')?.setAttribute('aria-pressed', 'false');
+    syncPackButton(card, false);
+    packPreviewCache.delete(packId);
     activePackPreviewCard = null;
     activePackPreviewId = null;
     if (bottomPlayerAudio.src) stopBottomPlayer();
     if (error.name === 'NotAllowedError') return;
     console.error(`Não foi possível reproduzir a prévia do pack ${packId}:`, error);
-    card.classList.add('preview-unavailable');
-    card.querySelector('.catalog-preview-button')?.setAttribute('title', error.message || 'Prévia indisponível');
+    trigger.title = 'Tentar ouvir novamente';
+    setDownloadStatus('Não foi possível tocar a prévia. Clique em play para tentar novamente.');
+  } finally {
+    if (requestId === packHoverRequestId || packHoverCard !== card) trigger.removeAttribute('aria-busy');
   }
 }
 function bindPackHoverPreview(card) {
@@ -2281,9 +2289,7 @@ function updateBottomPlayer() {
   bottomPlayerPrevious.disabled = downloadPreviewKey ? !adjacentDownload(-1) : Boolean(activePackPreviewId) || findAdjacentPlayableSample(-1) < 0;
   bottomPlayerNext.disabled = downloadPreviewKey ? !adjacentDownload(1) : Boolean(activePackPreviewId) || findAdjacentPlayableSample(1) < 0;
   if (activePackPreviewCard) {
-    const previewButton = activePackPreviewCard.querySelector('.catalog-preview-button');
-    activePackPreviewCard.classList.toggle('is-previewing', !bottomPlayerAudio.paused);
-    previewButton?.setAttribute('aria-pressed', String(!bottomPlayerAudio.paused));
+    syncPackButton(activePackPreviewCard, !bottomPlayerAudio.paused);
   }
   const container = samplePlayerContainer();
   if (activePlayerRow && (!container.contains(activePlayerRow) ||
@@ -2335,7 +2341,9 @@ function animatePlayerFrame(timestamp) {
   }
   lastWaveformFrame = timestamp;
   bottomPlayerWaveform.realWaveform?.setProgress(progress);
-  const activePackWaveform = activePlayerRow?.querySelector('.sample-waveform');
+  const activePackWaveform = downloadPreviewKey
+    ? currentDownloadRow?.querySelector('.download-waveform')
+    : activePlayerRow?.querySelector('.sample-waveform');
   if (activePackWaveform) {
     activePackWaveform.realWaveform?.setProgress(progress);
     const value = String(Math.round(progress * 100));
@@ -2363,8 +2371,10 @@ function stopBottomPlayer() {
   selectDownloadRow(null);
   if (downloadPreviewBlob) URL.revokeObjectURL(downloadPreviewBlob);
   downloadPreviewBlob = '';
-  activePackPreviewCard?.classList.remove('is-previewing');
-  activePackPreviewCard?.querySelector('.catalog-preview-button')?.setAttribute('aria-pressed', 'false');
+  ++packHoverRequestId;
+  packHoverCard?.querySelector('.catalog-preview-button')?.removeAttribute('aria-busy');
+  packHoverCard = null;
+  syncPackButton(activePackPreviewCard, false);
   activePackPreviewCard = null;
   activePackPreviewId = null;
   bottomPlayerAudio.pause();
@@ -2752,6 +2762,7 @@ function adjacentDownload(direction) {
 }
 
 function renderDownloadQueue() {
+  if (downloadsView.classList.contains('hidden')) return;
   const query = downloadQueueSearch.value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
   const compareRecent = (a, b) => (b.downloadedAt || b.startedAt || 0) - (a.downloadedAt || a.startedAt || 0) || b.id - a.id;
   const entries = [...downloadQueue.values()]
@@ -2764,10 +2775,22 @@ function renderDownloadQueue() {
     });
   visibleDownloads = entries.map(item => item.entry).filter(entry => ['completed', 'existing'].includes(entry.state));
   if (downloadPreviewKey) updateBottomPlayer();
+  document.getElementById('download-count').textContent = query
+    ? entries.length + ' de ' + downloadQueue.size : String(entries.length);
   downloadQueueEmpty.classList.toggle('hidden', entries.length > 0);
   downloadQueueEmpty.textContent = downloadQueue.size ? 'Nenhum download corresponde à busca.' : 'Nenhum download ainda. As prévias que você baixar aparecem aqui.';
-  for (const canvas of downloadQueueList.querySelectorAll('.download-waveform')) canvas.realWaveform?.destroy();
-  downloadQueueList.innerHTML = entries.map(({ entry, bpm }) => {
+  // Keep the canvas, keyboard focus and decoded audio for rows that still match.
+  const previous = new Map([...downloadQueueList.children].map(row => [Number(row.dataset.downloadEntry), row]));
+  const template = document.createElement('template');
+  let cursor = downloadQueueList.firstElementChild;
+  for (const { entry, bpm } of entries) {
+    const old = previous.get(entry.id);
+    if (old && old.downloadState === entry.state && ['completed', 'existing'].includes(entry.state)) {
+      previous.delete(entry.id);
+      if (old !== cursor) downloadQueueList.insertBefore(old, cursor);
+      else cursor = cursor.nextElementSibling;
+      continue;
+    }
     const detail = entry.state === 'active' && entry.total
       ? 'Baixando · ' + Math.floor(100 * entry.received / entry.total) + '%'
       : ({ active: 'Baixando…', completed: 'Concluído', existing: 'Já existe na pasta', cancelled: 'Cancelado', failed: 'Falhou' })[entry.state];
@@ -2784,12 +2807,19 @@ function renderDownloadQueue() {
     const metadata = [downloadSize(entry.size), entry.downloadedAt > 0 ? downloadDateFormat.format(entry.downloadedAt) : '', bpm ? `${bpm} BPM` : ''].filter(Boolean);
     const drag = ready ? `<button class="download-list-drag" type="button" draggable="true" data-drag-download="${entry.id}" aria-label="Arrastar arquivo" title="Arrastar para o FL Studio ou uma pasta">⠿</button>` : '';
     const progress = entry.state === 'active' && entry.total ? '<progress aria-label="Progresso do download" max="' + entry.total + '" value="' + entry.received + '"></progress>' : '';
-    return `<li class="download-queue-row${ready ? ' can-preview' : ''}" data-download-entry="${entry.id}">${actions}<div class="download-list-info">
+    template.innerHTML = `<li class="download-queue-row${ready ? ' can-preview' : ''}" data-download-entry="${entry.id}">${actions}<div class="download-list-info">
       <div class="download-list-name"><strong>${escapeHtml(entry.title)}</strong>${drag}</div>
       <span class="download-list-status">${escapeHtml(detail + message)}</span>
       ${metadata.length ? `<span class="download-list-meta">${escapeHtml(metadata.join(' · '))}</span>` : ''}${progress}</div></li>`;
-  }).join('');
-  if (!downloadsView.classList.contains('hidden')) mountDownloadWaves();
+    const row = template.content.firstElementChild;
+    row.downloadState = entry.state;
+    downloadQueueList.insertBefore(row, cursor);
+  }
+  for (const row of previous.values()) {
+    row.querySelector('.download-waveform')?.realWaveform?.destroy();
+    row.remove();
+  }
+  mountDownloadWaves();
 }
 downloadQueueSearch.addEventListener('input', renderDownloadQueue);
 downloadQueueSort.addEventListener('change', renderDownloadQueue);
@@ -2866,6 +2896,9 @@ function syncDownloadPlayback() {
 function selectDownloadRow(row) {
   if (currentDownloadRow && currentDownloadRow !== row) {
     currentDownloadRow.classList.remove('is-playing');
+    const button = currentDownloadRow.querySelector('[data-preview-download]');
+    button.title = 'Ouvir prévia';
+    button.setAttribute('aria-label', button.title);
     const wave = currentDownloadRow.querySelector('.download-waveform');
     wave.realWaveform?.setProgress(0);
     wave.setAttribute('aria-valuenow', '0');
@@ -2878,8 +2911,12 @@ function mountDownloadWaves() {
   currentDownloadRow = null;
   for (const canvas of downloadQueueList.querySelectorAll('.download-waveform')) {
     const row = canvas.closest('[data-download-entry]');
-    row.querySelector('strong').title = row.querySelector('strong').textContent;
     const entry = downloadQueue.get(Number(row.dataset.downloadEntry));
+    if (canvas.realWaveform) {
+      if (entry.key === downloadPreviewKey) selectDownloadRow(row);
+      continue;
+    }
+    row.querySelector('strong').title = row.querySelector('strong').textContent;
     const seek = fraction => {
       if (entry.key !== downloadPreviewKey || !downloadPreview.duration) {
         void playDownloadedPreview(entry, fraction);
@@ -2909,7 +2946,7 @@ function mountDownloadWaves() {
   }
 }
 
-for (const event of ['play', 'pause', 'timeupdate', 'seeked', 'ended']) {
+for (const event of ['play', 'pause', 'seeked', 'ended']) {
   downloadPreview.addEventListener(event, syncDownloadPlayback);
 }
 downloadPreview.addEventListener('loadedmetadata', () => {

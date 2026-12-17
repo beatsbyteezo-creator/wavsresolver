@@ -23,10 +23,16 @@
   let running = 0;
   let audioCtx = null;
 
-  root.document?.addEventListener('visibilitychange', () => {
+  function refreshVisibleCanvases() {
     if (root.document.visibilityState === 'visible') {
       for (const resize of resizeCallbacks.values()) resize();
     }
+  }
+  root.document?.addEventListener('visibilitychange', refreshVisibleCanvases);
+  let resizeEnd;
+  root.addEventListener?.('resize', () => {
+    clearTimeout(resizeEnd);
+    resizeEnd = setTimeout(refreshVisibleCanvases, 150);
   });
 
   let fetchAudio = async (url) => {
