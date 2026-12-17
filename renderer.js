@@ -1077,6 +1077,48 @@ async function refreshExplore(force = false) {
   finally { exploreLoading = false; }
 }
 
+const homeArt = document.querySelector('.home-art');
+const stillCovers = matchMedia('(prefers-reduced-motion: reduce)');
+let coverTimer;
+let coversVisible = false;
+let coverIndex = 0;
+
+function scheduleCoverChange() {
+  clearTimeout(coverTimer);
+  if (!coversVisible || document.hidden || stillCovers.matches || homeArt.children.length < 3) return;
+  coverTimer = setTimeout(advanceCovers, 4200);
+}
+
+async function advanceCovers() {
+  const [left, center, right] = homeArt.children;
+  if (!right || !coversVisible || document.hidden || stillCovers.matches) return;
+  const sources = JSON.parse(homeArt.dataset.covers);
+  const next = new Image();
+  next.alt = '';
+  next.src = sources[coverIndex++ % sources.length];
+  try { await next.decode(); } catch { return scheduleCoverChange(); }
+  if (left !== homeArt.firstElementChild || !coversVisible || document.hidden || stillCovers.matches) return;
+  const timing = { duration: 800, easing: 'cubic-bezier(.22,.72,.2,1)' };
+  homeArt.append(next);
+  left.className = 'departing';
+  const motion = left.animate([
+    { transform:'translateX(-67.5%) rotate(-12deg)', opacity:1 },
+    { transform:'translateX(-84%) rotate(-18deg) scale(.84)', opacity:0 }
+  ], timing);
+  center.animate([{ transform:'translateY(-7%)' }, { transform:'translateX(-67.5%) rotate(-12deg)' }], timing);
+  right.animate([{ transform:'translateX(67.5%) rotate(12deg)' }, { transform:'translateY(-7%)' }], timing);
+  next.animate([{ transform:'translateX(84%) rotate(18deg) scale(.84)', opacity:0 },
+    { transform:'translateX(67.5%) rotate(12deg)', opacity:1 }], timing);
+  motion.onfinish = () => left.remove();
+  scheduleCoverChange();
+}
+
+new IntersectionObserver(([entry]) => {
+  coversVisible = entry.isIntersecting;
+  scheduleCoverChange();
+}).observe(homeArt);
+stillCovers.addEventListener('change', scheduleCoverChange);
+
 function renderHomeHighlights() {
   const explore = sidebarSection === 'explore' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError
     && (!genreFilterId || genreFilterId === 'all') && !catalogPeriodSelect.value && catalogSortSelect.value === 'newest';
@@ -1096,12 +1138,13 @@ function renderHomeHighlights() {
   }
   if (showHome) {
     catalogTitle.textContent = 'Encontre seu pr\u00f3ximo som.';
-    const art = document.querySelector('.home-art');
-    const covers = homeRecentPacks().slice(0, 9).map(catalogCoverUrl).filter(Boolean).reverse().slice(0, 3);
+    const art = homeArt;
+    const covers = [...new Set(homeRecentPacks().slice(0, 9).map(catalogCoverUrl).filter(Boolean).reverse())];
     const key = JSON.stringify(covers);
     if (art.dataset.covers !== key) {
       art.dataset.covers = key;
-      art.replaceChildren(...covers.map(src => {
+      coverIndex = 3;
+      art.replaceChildren(...covers.slice(0, 3).map(src => {
         const img = new Image();
         img.alt = '';
         img.decoding = 'async';
@@ -1109,6 +1152,7 @@ function renderHomeHighlights() {
         img.src = src;
         return img;
       }));
+      scheduleCoverChange();
     }
     catalogDescription.textContent = 'Encontre seu próximo som no catálogo WAVS.';
   }
@@ -3677,6 +3721,8 @@ window.wavsResolver.onDownloadFinished((data) => {
   if (data.state === 'completed') playNotificationBubble();
   setDownloadStatus(name, data.state === 'completed', presentation);
 });
+document.addEventListener('visibilitychange', scheduleCoverChange);
+
 function openCatalogAfterUpdateCheck() {
   appLayout.inert = false;
   appUpdateOverlay.classList.add('hidden');
