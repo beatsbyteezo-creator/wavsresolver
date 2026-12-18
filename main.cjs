@@ -791,6 +791,69 @@ ipcMain.handle('toggle-favorite-pack', (_event, rawPack) => {
   return { ok: true, favoritePacks: nextFavorites, saved: !alreadySaved };
 });
 
+async function requestSounds(params, requestedPage, creatorId = '') {
+  const response = await apiRequest(`/api/sounds?${params}`);
+  const pageData = response.samples;
+  if (!Array.isArray(pageData?.data)) throw new Error('O WAVS não retornou samples válidas para esta busca.');
+  const samples = pageData.data.flatMap((sample) => {
+    if (creatorId && String(sample.user_id ?? sample.pack?.user?.id) !== creatorId) return [];
+    let mp3 = typeof sample.mp3 === 'string' ? sample.mp3 : '';
+    try {
+      const url = new URL(mp3);
+      if (url.protocol !== 'https:' || url.origin !== 'https://cdn.wavs.com' || url.username || url.password || !url.pathname.toLowerCase().endsWith('.mp3')) mp3 = '';
+    } catch {
+      mp3 = '';
+    }
+    const pack = sample.pack || {};
+    const packId = String(sample.pack_id || pack.id || '');
+    if (!/^\d+$/.test(packId)) return [];
+    const genres = Array.isArray(sample.genres)
+      ? sample.genres.map((item) => typeof item === 'string' ? item : item?.genre?.title || item?.title).filter(Boolean)
+      : [];
+    const user = pack.user || {
+      id: sample.user_id || '',
+      display: sample.user_display || '',
+      username: sample.user_username || '',
+      thumb: sample.user_thumb || ''
+    };
+    return [{
+      ...sample,
+      mp3,
+      pack_id: packId,
+      pack_title: sample.pack_title || pack.title || '',
+      pack_thumb: sample.pack_thumb || pack.thumb || '',
+      user_display: sample.user_display || user.display || '',
+      user_username: sample.user_username || user.username || '',
+      pack: {
+        ...pack,
+        id: packId,
+        title: sample.pack_title || pack.title || '',
+        thumb: sample.pack_thumb || pack.thumb || '',
+        genres: Array.isArray(pack.genres) && pack.genres.length ? pack.genres : genres,
+        audio_count: pack.audio_count ?? sample.pack_audio_count ?? null,
+        user
+      }
+    }];
+  });
+  return {
+    samples,
+    page: Number(pageData.current_page) || requestedPage,
+    lastPage: Number(pageData.last_page) || requestedPage,
+    total: Number(pageData.total) || samples.length
+  };
+}
+
+ipcMain.handle('creator-samples', async (_event, id, page, order) => {
+  if (!/^\d+$/.test(String(id)) || !Number.isSafeInteger(page) || page < 1 || page > 1000 ||
+      !['recent', 'trending'].includes(order)) return { ok: false };
+  try {
+    const params = new URLSearchParams({ user_id: String(id), order, page: String(page), perpage: '50' });
+    return { ok: true, ...await requestSounds(params, page, String(id)) };
+  } catch {
+    return { ok: false };
+  }
+});
+
 ipcMain.handle('search-packs', async (_event, rawQuery, rawPage) => {
   const query = String(rawQuery ?? '').trim();
   const page = Number(rawPage);
@@ -804,54 +867,7 @@ ipcMain.handle('search-packs', async (_event, rawQuery, rawPage) => {
         page: String(requestedPage),
         perpage: '50'
       });
-      const response = await apiRequest(`/api/sounds?${params}`);
-      const pageData = response.samples;
-      if (!Array.isArray(pageData?.data)) throw new Error('O WAVS não retornou samples válidas para esta busca.');
-      const samples = pageData.data.flatMap((sample) => {
-        let mp3 = typeof sample.mp3 === 'string' ? sample.mp3 : '';
-        try {
-          const url = new URL(mp3);
-          if (url.protocol !== 'https:' || url.origin !== 'https://cdn.wavs.com' || url.username || url.password || !url.pathname.toLowerCase().endsWith('.mp3')) mp3 = '';
-        } catch {
-          mp3 = '';
-        }
-        const pack = sample.pack || {};
-        const packId = String(sample.pack_id || pack.id || '');
-        if (!/^\d+$/.test(packId)) return [];
-        const genres = Array.isArray(sample.genres)
-          ? sample.genres.map((item) => typeof item === 'string' ? item : item?.genre?.title || item?.title).filter(Boolean)
-          : [];
-        const user = pack.user || {
-          id: sample.user_id || '',
-          display: sample.user_display || '',
-          username: sample.user_username || '',
-          thumb: sample.user_thumb || ''
-        };
-        return [{
-          ...sample,
-          mp3,
-          pack_id: packId,
-          pack_title: sample.pack_title || pack.title || '',
-          pack_thumb: sample.pack_thumb || pack.thumb || '',
-          user_display: sample.user_display || user.display || '',
-          user_username: sample.user_username || user.username || '',
-          pack: {
-            ...pack,
-            id: packId,
-            title: sample.pack_title || pack.title || '',
-            thumb: sample.pack_thumb || pack.thumb || '',
-            genres: Array.isArray(pack.genres) && pack.genres.length ? pack.genres : genres,
-            audio_count: pack.audio_count ?? sample.pack_audio_count ?? null,
-            user
-          }
-        }];
-      });
-      return {
-        samples,
-        page: Number(pageData.current_page) || requestedPage,
-        lastPage: Number(pageData.last_page) || requestedPage,
-        total: Number(pageData.total) || samples.length
-      };
+      return requestSounds(params, requestedPage);
     };
 
     const loadCreators = async () => {

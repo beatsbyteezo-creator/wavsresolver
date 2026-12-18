@@ -85,6 +85,19 @@ async function checkApp() {
   ipcMain.handle('load-genre-packs', (_event, _genre, page) => failCatalog
     ? { ok: false, message: 'Sem conexão no catálogo' }
     : catalog(page === 1 ? snapshot : 100 * page, page));
+  let simulateFailure = true;
+  ipcMain.handle('creator-samples', (_event, id, page, order) => {
+    if (order === 'trending' && simulateFailure) {
+      simulateFailure = false;
+      return { ok: false };
+    }
+    const samples = Array.from({ length: 30 }, (_, i) => ({
+      id: String(30 * page + i), title: order === 'trending' ? 'Popular' : 'Recente',
+      pack_id: '400', pack: pack(400), tempo: i % 2 ? 130 : 100, mp3: sampleUrl,
+      key_value: 'C', key_is_minor: i % 4 === 1, genres: ['R&B']
+    }));
+    return { ok: true, page, lastPage: 2, total: 60, samples };
+  });
   ipcMain.handle('load-creator-profile', (_event, _id, _name, _display, page) => page === 2
     ? { ok: false, message: 'Falha na página do criador' }
     : { ok: true, creator, packs: rows(400), page: 1, lastPage: 3, totalPacks: 90 });
@@ -121,11 +134,15 @@ async function checkApp() {
   }
   await until("appVersionLabel.textContent === 'v2.0'");
   assert.equal(await run("formatDisplayVersion('2.1.0')"), '2.1');
+  await run("localStorage.setItem(startupPackSnapshotKey, JSON.stringify({ version: 1, ids: [] }))");
   releaseCatalog();
   if (!await run("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
     await until("document.querySelector('#startup small')?.textContent === 'Bem-vindo ao WavsResolver'");
+    assert.ok(await run("Boolean(pendingPackNotice) && downloadStatus.classList.contains('hidden')"));
   }
   await until("!document.getElementById('startup')");
+  await until("!downloadStatus.classList.contains('hidden') && downloadMessage.textContent.includes('postou')");
+  assert.ok(await run("!pendingPackNotice && JSON.parse(localStorage.getItem(startupPackSnapshotKey)).ids.length === 30"));
   assert.equal(nativeImage.createFromPath(path.join(root, 'wavs.png')).isEmpty(), false);
   const logos = await run(`(async () => {
     const logos = [...document.querySelectorAll('.window-title-mark, .brand-mark, .app-update-brand-mark')];
@@ -255,6 +272,33 @@ async function checkApp() {
   await until("currentPack?.pack.id === '200' && appShell.scrollTop === 0");
 
   await run('openCreatorProfile({id:"3",username:"creator",display:"Criador"})');
+  await until("artistList.childElementCount === 30");
+  assert.equal(await run("creatorProfilePanel.querySelectorAll('.creator-packs .catalog-card').length"), 7);
+  await run("creatorProfilePanel.querySelector('.artist-expand').click()");
+  assert.equal(await run("creatorProfilePanel.querySelectorAll('.creator-packs .catalog-card').length"), 30);
+  await run("creatorProfilePanel.querySelector('.artist-expand').click()");
+  assert.equal(await run("creatorProfilePanel.querySelectorAll('.creator-packs .catalog-card').length"), 7);
+  await run("document.querySelector('.artist-more').click()");
+  await until("artistList.childElementCount === 60");
+  await run(`const filters = document.querySelector('.artist-filters');
+    filters.elements.min.value = 125;
+    filters.elements.max.value = 135;
+    filters.elements.genre.value = 'R&B';
+    filters.elements.tone.value = 'C menor';
+    filters.requestSubmit()`);
+  await until("artistList.childElementCount === 16");
+  assert.ok(await run("playableSamples().every(s => s.tempo === 130 && s.genres.includes('R&B') && s.key_is_minor)"));
+  await run("artistList.querySelector('[data-save-sample]').click()");
+  assert.equal(await run("savedSamples.at(-1).packId"), '400');
+  await run("artistList.querySelector('[data-save-sample]').click(); filters.reset()");
+  await run("filters.elements.order.value = 'trending';filters.elements.order.dispatchEvent(new Event('change'))");
+  await until("document.querySelector('.artist-more').textContent === 'Tentar novamente'");
+  await run("document.querySelector('.artist-more').click()");
+  await until("playableSamples()[0]?.title === 'Popular'");
+  await run("artistList.querySelector('.search-sample-cover').click()");
+  await until("currentPack?.pack.id === '400' && !artistList.isConnected");
+  await run("history.back()");
+  await until("artistList.isConnected && playableSamples()[0]?.title === 'Popular'");
   await run('openCreatorProfile({id:"3",username:"creator",display:"Criador"},2)');
   assert.equal(await run('history.state.creatorPage'), 1);
   assert.equal(await run('creatorProfilePage'), 1);

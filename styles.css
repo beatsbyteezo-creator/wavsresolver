@@ -4776,8 +4776,8 @@ body[data-theme="light"] #creator-profile {
 }
 #creator-profile .creator-profile-main { gap: clamp(22px, 3vw, 40px); margin-top: 24px; }
 #creator-profile .creator-profile-photo {
-  width: clamp(164px, 17vw, 218px); border-radius: 18px;
-  box-shadow: 0 0 0 1px var(--profile-chip); background: var(--profile-chip);
+  width: clamp(170px, 18vw, 232px); border-radius: 18px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 19%, transparent), 0 6px 24px #0001; background: var(--profile-chip);
 }
 #creator-profile .creator-profile-identity { min-width: 0; overflow-wrap: anywhere; }
 #creator-profile .creator-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 14px; }
@@ -4802,5 +4802,34 @@ body[data-theme="light"] #creator-profile {
 #creator-profile .new-pack-badge { color: inherit; background: var(--profile-chip); }
 @media(max-width: 840px) {
   #creator-profile .creator-profile-main { flex-direction: column; align-items: flex-start; gap: 16px; }
-  #creator-profile .creator-profile-photo { width: 110px; }
+  #creator-profile .creator-profile-photo { width: 118px; }
 }
+
+#creator-profile .creator-packs-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+#creator-profile .artist-recent { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 16px; }
+.artist-recent :is(.catalog-meta,.catalog-card-footer,.catalog-age) { display: none; }
+#creator-profile .artist-recent :is(.catalog-card,.catalog-pack-title) { min-height: 0; height: auto; }
+#creator-profile .artist-feed { margin: 28px 0 80px; }
+#creator-profile .artist-feed h3 { font-size: 23px; letter-spacing: -.04em; margin: 0 0 16px; }
+.artist-feed p { font-size: 13px; color: var(--profile-muted); margin: 12px 0; }
+.artist-filters, .artist-filters label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.artist-filters { flex-wrap: wrap; }
+.artist-filters .custom-select-control { width: 174px; }
+.artist-filters .custom-select-control:last-child { margin-left: auto; }
+.artist-filters .custom-select-menu { width: 100%; }
+#creator-profile :is(.artist-expand,.artist-more,.artist-filters input,.artist-filters > button) {
+  background: var(--profile-chip); border: none; color: inherit; font-size: 13px; font-weight: 550;
+  border-radius: 8px; padding: 9px 12px;
+}
+#creator-profile .artist-filters input { width: 74px; }
+#creator-profile :is(.artist-expand,.artist-more,.artist-filters > button):hover { background: var(--profile-hover); }
+#creator-profile .artist-more:not([hidden]) { display: block; margin: 20px auto; }
+@media(max-width:1200px) {
+  #creator-profile .artist-recent { display: flex; overflow-x: auto; padding-bottom: 8px; }
+  #creator-profile .artist-recent .catalog-card { flex: 0 0 152px; }
+  .artist-filters .custom-select-control:last-child { margin-left: 0; }
+}
+#creator-profile .artist-recent .catalog-card-body { min-height: 0; padding: 8px 3px 4px; }
+#creator-profile .artist-filters input { height: 36px; min-height: 0; }
+#creator-profile .artist-feed .artist-more[hidden] { display: none; }
+#creator-profile .artist-filters .custom-select-menu { min-width: 165px; }

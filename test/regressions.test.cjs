@@ -114,7 +114,7 @@ test('a busca usa a ordem Em alta e deriva os packs das samples, mesmo se os cri
     throw new Error('Endpoint inesperado: ' + url);
   };
   const matching = section('main.cjs', 'function normalizeSearchText(', 'function uniqueDownloadPath(');
-  const handler = section('main.cjs', "ipcMain.handle('search-packs'", "ipcMain.handle('find-preview-drums'");
+  const handler = section('main.cjs', "async function requestSounds(", "ipcMain.handle('find-preview-drums'");
   vm.runInNewContext(matching + handler, { ipcMain, apiRequest, URL, URLSearchParams });
   const result = await search(null, 'kick', 1);
   assert.equal(result.ok, true);
@@ -400,7 +400,7 @@ test('paginar a busca mantém as waveforms anteriores e os índices dos novos pl
     }
   };
   const context = {
-    sampleSearchList: list, sampleSearchResults: { classList: { toggle() {} } },
+    artistList: { isConnected: false }, sampleSearchList: list, sampleSearchResults: { classList: { toggle() {} } },
     globalSearchSamples: [first, { pack_id: 1, pack }], currentPack: null, activeSampleIndex: -1,
     renderSample: (_sample, _pack, index) => String(index),
     setupSamplePlayers: rows => assert.deepEqual([...rows], ['1']),
@@ -409,4 +409,28 @@ test('paginar a busca mantém as waveforms anteriores e os índices dos novos pl
   vm.runInNewContext(section('renderer.js', 'function renderSearchSamples(', 'const searchPackHeading') +
     '\nrenderSearchSamples([{ id: 1 }]);', context);
   assert.deepEqual(list.children, ['first', '1']);
+});
+
+test('perfil consulta somente o produtor escolhido e limita os parâmetros de paginação e ordem', async () => {
+  let load, calls = 0;
+  const ipcMain = { handle: (name, fn) => { if (name === 'creator-samples') load = fn; } };
+  const apiRequest = async route => {
+    calls++;
+    const params = new URL(route, 'https://api.wavs.com').searchParams;
+    assert.equal(params.get('user_id'), '42');
+    assert.equal(params.get('order'), 'recent');
+    assert.equal(params.get('page'), '2');
+    return { samples: { total: 51, current_page: 2, last_page: 2, data: [
+      { id: 'ok', user_id: 42, pack_id: 5, mp3: 'https://cdn.wavs.com/a.mp3' },
+      { id: 'outro', user_id: 27, pack_id: 6 }
+    ] } };
+  };
+  vm.runInNewContext(section('main.cjs', 'async function requestSounds(', "ipcMain.handle('search-packs'"), { ipcMain, apiRequest, URL, URLSearchParams });
+  for (const args of [['42',0,'recent'],['abc',1,'recent'],['42',1,'invalid']]) {
+    assert.equal((await load(null,...args)).ok, false);
+  }
+  const result = await load(null, '42', 2, 'recent');
+  assert.equal(calls, 1);
+  assert.equal(result.ok, true);
+  assert.deepEqual(Array.from(result.samples, item => item.id), ['ok']);
 });

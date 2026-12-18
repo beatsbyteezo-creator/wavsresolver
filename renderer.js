@@ -332,6 +332,7 @@ function dismissDownloadStatus() {
   downloadStatusDismissTimer = setTimeout(() => {
     downloadStatus.classList.add('hidden');
     downloadStatus.classList.remove('is-leaving');
+    showPendingPackNotice();
   }, 700);
 }
 function setDownloadStatus(message, success = false, presentation = null) {
@@ -1269,7 +1270,7 @@ function renderSearchSamples(visiblePacks, refresh = false, source = globalSearc
   const previous = sampleSearchList.searchResults || [];
   if (!refresh && samples.length === previous.length && samples.every((sample, index) => sample === previous[index])) return;
 
-  if (!currentPack && activeSampleIndex >= 0) {
+  if (!currentPack && !artistList.isConnected && activeSampleIndex >= 0) {
     const active = previous[activeSampleIndex];
     const nextIndex = active ? samples.findIndex((sample) => searchSampleId(sample) === searchSampleId(active)
       && sample.mp3 === active.mp3) : -1;
@@ -1501,9 +1502,171 @@ function renderCatalog() {
   renderHomeHighlights();
 }
 
+// Keep one creator's filters and pages when returning from a pack.
+let artistFeed;
+const artistList = document.createElement('div');
+artistList.className = 'sample-list';
+artistList.id = 'artist-samples';
+artistList.addEventListener('click', event => {
+  const button = event.target.closest('[data-open-search-sample]');
+  const sample = button && artistList.searchResults?.[Number(button.dataset.openSearchSample)];
+  if (sample) void openPackById(sample.pack.id, true, true, sample);
+});
+
+function artistMatches(feed) {
+  const { min, max, tone, genre } = feed.filters;
+  return feed.rows.filter(sample => {
+    if ((min || max) && (!sample.tempo || sample.tempo < Number(min) || (max && sample.tempo > Number(max)))) return false;
+    if (tone && !sampleDetails(sample).some(d => d.label === 'Tom' && d.value === tone)) return false;
+    return !genre || sample.genres.includes(genre);
+  });
+}
+
+function paintArtistRows(feed) {
+  const rows = artistMatches(feed).slice(0, feed.limit);
+  const previous = artistList.searchResults || [];
+  if (activeSampleIndex >= 0) {
+    const index = rows.indexOf(previous[activeSampleIndex]);
+    if (index < 0) stopBottomPlayer();
+    else activeSampleIndex = index;
+  }
+  const append = previous.every((row, i) => row === rows[i]);
+  if (!append) {
+    destroySampleWaveforms(artistList);
+    artistList.replaceChildren();
+  }
+  const offset = artistList.childElementCount;
+  artistList.searchResults = rows;
+  artistList.insertAdjacentHTML('beforeend', rows.slice(offset).map((row,i) =>
+    renderSample(row, row.pack, offset+i, true)).join(''));
+  setupSamplePlayers(Array.from(artistList.children).slice(offset));
+  if (activeSampleIndex >= 0) updateBottomPlayer();
+}
+
+function mountArtistFeed(creator) {
+  const id = String(creator.id);
+  if (artistFeed?.id !== id) {
+    artistFeed = { id, order: 'recent', filters: {}, rows: [], page: 0, more: true, limit: 30, expanded: false };
+  }
+  const feed = artistFeed;
+  const section = document.createElement('section');
+  section.className = 'artist-feed sample-search-results';
+  section.innerHTML = `<h3>Samples de ${escapeHtml(creator.display || creator.username || 'criador')}</h3>
+    <form class="artist-filters">
+      <label>BPM <input name="min" type="number" aria-label="BPM mínimo" min="1" max="999" placeholder="Mín.">
+      <span>–</span><input name="max" type="number" aria-label="BPM máximo" min="1" max="999" placeholder="Máx."></label>
+      <select name="tone" aria-label="Tonalidade"><option value="">Todos os tons</option></select>
+      <select name="genre" aria-label="Gênero"><option value="">Todos os gêneros</option></select>
+      <button type="submit">Filtrar</button><button type="reset">Limpar</button>
+      <select name="order" aria-label="Ordenar samples"><option value="recent">Mais recentes</option><option value="trending">Populares</option></select>
+    </form>
+    <p role="status"></p><button type="button" class="artist-more">Carregar mais</button>`;
+  creatorProfilePanel.append(section);
+  const form = section.querySelector('form');
+  const controls = form.elements;
+  const status = section.querySelector('p');
+  const more = section.querySelector('.artist-more');
+  more.before(artistList);
+  const genres = new Set([...catalogGenreSelect.options].map(o => o.value).filter(Boolean));
+  for (const pack of creatorProfile.packs) for (const g of Array.isArray(pack.genres) ? pack.genres : []) {
+    const title = typeof g === 'string' ? g : g?.title || g?.genre?.title;
+    if (title) genres.add(title);
+  }
+  for (const row of feed.rows) for (const genre of row.genres) genres.add(genre);
+  if (feed.filters.genre) genres.add(feed.filters.genre);
+  for (const genre of [...genres].sort()) controls.genre.add(new Option(genre,genre));
+  for (const note of 'C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B'.split(' ')) {
+    for (const mode of ['maior','menor']) controls.tone.add(new Option(note+' '+mode,note+' '+mode));
+  }
+  for (const [key,value] of Object.entries(feed.filters)) controls[key].value = value;
+  controls.order.value = feed.order;
+  for (const select of form.querySelectorAll('select')) {
+    select.id = 'artist-' + select.name;
+    enhanceSelect(select);
+  }
+
+  let revision = 0;
+  async function load() {
+    const request = ++revision;
+    const current = () => section.isConnected && revision === request && artistFeed === feed;
+    more.disabled = true;
+    more.hidden = true;
+    status.textContent = 'Carregando samples…';
+    paintArtistRows(feed);
+    try {
+      // Bound requests for rare filters and render only the requested slice.
+      for (let count = 0; count < 5 && feed.more && artistMatches(feed).length < feed.limit; count++) {
+        const result = await window.wavsResolver.creatorSamples(id, feed.page + 1, feed.order);
+        if (!current()) return;
+        if (!result.ok || result.page !== feed.page + 1) throw new Error();
+        const known = new Set(feed.rows.map(searchSampleId));
+        for (const row of result.samples) {
+          const key = searchSampleId(row);
+          if (!known.has(key)) feed.rows.push(row);
+          known.add(key);
+        }
+        feed.page = result.page;
+        feed.more = result.page < result.lastPage;
+        feed.total = result.total;
+      }
+      paintArtistRows(feed);
+      const matches = artistMatches(feed).length;
+      const visible = artistList.childElementCount;
+      const filtering = Object.values(feed.filters).some(Boolean);
+      status.textContent = !visible ? (feed.more ? 'Nenhuma correspondência neste lote.' : 'Nenhuma sample encontrada.')
+        : filtering ? visible + ' de ' + matches + ' correspondências nas ' + feed.rows.length + ' samples carregadas'
+        : visible + ' de ' + feed.total + ' samples';
+      more.hidden = !feed.more && visible >= matches;
+      more.textContent = 'Carregar mais';
+    } catch {
+      if (!current()) return;
+      status.textContent = 'Não foi possível carregar mais samples.';
+      more.hidden = false;
+      more.textContent = 'Tentar novamente';
+    } finally {
+      if (current()) more.disabled = false;
+    }
+  }
+  function apply() {
+    const { min, max, genre, tone, order } = controls;
+    if (min.value && max.value && Number(min.value) > Number(max.value)) {
+      status.textContent = 'O BPM mínimo deve ser menor ou igual ao máximo.';
+      return;
+    }
+    feed.filters = { min:min.value, max:max.value, genre:genre.value, tone:tone.value };
+    if (order.value !== feed.order) {
+      Object.assign(feed, { order: order.value, page: 0, more: true, rows: [] });
+    }
+    feed.limit = 30;
+    void load();
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); apply(); });
+  form.addEventListener('reset', e => {
+    e.preventDefault();
+    for (const key of ['min','max','tone','genre']) {
+      controls[key].value = '';
+      syncCustomSelect(controls[key]);
+    }
+    apply();
+  });
+  controls.order.addEventListener('change', apply);
+  more.onclick = () => {
+    if (artistList.childElementCount >= feed.limit) feed.limit += 30;
+    void load();
+  };
+  void load();
+}
+
 let pendingCreatorProfile = {};
 
 function renderCreatorProfile() {
+  if (artistList.isConnected) {
+    if (activeSampleIndex >= 0) stopBottomPlayer();
+    destroySampleWaveforms(artistList);
+    artistList.replaceChildren();
+    artistList.searchResults = [];
+    artistList.remove();
+  }
   const visible = Boolean(creatorProfile || creatorProfileLoading || creatorProfileError);
   updateBackButton();
   catalogList.closest('#packs-view').classList.toggle('hidden', visible);
@@ -1546,6 +1709,8 @@ function renderCreatorProfile() {
   const profilePagination = creatorProfileLastPage > 1
     ? `<nav class="creator-profile-pagination" aria-label="Paginação dos packs do criador"><span>${creatorProfilePageLoading ? 'Carregando página…' : `Mostrando ${startPack}–${endPack} de ${creatorProfile.totalPacks} packs`}</span><div><button class="creator-page-previous" type="button" ${creatorProfilePage <= 1 || creatorProfilePageLoading ? 'disabled' : ''}>← Anterior</button><span>Página ${creatorProfilePage} de ${creatorProfileLastPage}</span><button class="creator-page-next" type="button" ${creatorProfilePage >= creatorProfileLastPage || creatorProfilePageLoading ? 'disabled' : ''}>Próxima →</button></div></nav>`
     : `<p class="creator-packs-count">${creatorProfile.totalPacks} packs encontrados</p>`;
+  const expanded = creatorProfilePage > 1 || (artistFeed?.id === String(creator.id) && artistFeed.expanded);
+  const shownPacks = expanded ? creatorProfile.packs : creatorProfile.packs.slice(0, 7);
   const profileMarkup = `<div class="creator-profile-heading"><button class="back-home-button creator-back" type="button">← ${currentPack ? 'Voltar ao pack' : 'Voltar aos packs'}</button>
     <div class="creator-profile-main">${photo ? `<img class="creator-profile-photo" src="${escapeHtml(photo)}" alt="Foto de ${escapeHtml(creator.display || creator.username || 'criador')}" loading="lazy">` : '<div class="creator-profile-photo creator-avatar-fallback">W</div>'}<div class="creator-profile-identity">
     <div class="creator-title"><h2>${escapeHtml(creator.display || creator.username || 'Criador WAVS')}</h2><p class="creator-username">@${escapeHtml(creator.username || '')}</p></div>
@@ -1554,7 +1719,9 @@ function renderCreatorProfile() {
     ${credits.length ? `<p class="creator-credits"><strong>Créditos de produção</strong><span>${credits.map(value => escapeHtml(String(value).replace(/^([^_]+)_([^_]+)$/, '$1 — $2'))).join(' · ')}</span></p>` : ''}
     ${socialLinks.length ? `<nav class="creator-social" aria-label="Links do criador">${socialLinks.map(([name, url]) => `<a href="${escapeHtml(safeExternalUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(({ youtube: 'YouTube', tiktok: 'TikTok' })[name.toLowerCase()] || String(name).replace(/_/g, ' '))} ↗</a>`).join('')}</nav>` : ''}</div>
     </div></div>
-    <h3 class="creator-packs-heading">Packs de ${escapeHtml(creator.display || creator.username || 'este criador')}</h3><div class="catalog-list creator-packs">${creatorProfile.packs.map((pack) => packCardMarkup(pack)).join('')}</div>${creatorProfile.packs.length ? profilePagination : '<p class="catalog-empty">Este criador ainda não tem packs publicados.</p>'}`;
+    <h3 class="creator-packs-heading">${expanded ? 'Todos os packs' : 'Packs recentes'}
+      ${creatorProfile.totalPacks > 7 ? '<button type="button" class="artist-expand">' + (expanded ? 'Mostrar recentes' : 'Ver todos os ' + creatorProfile.totalPacks + ' packs →') + '</button>' : ''}</h3>
+    <div class="catalog-list creator-packs${expanded ? '' : ' artist-recent'}">${shownPacks.map(pack => packCardMarkup(pack)).join('')}</div>${creatorProfile.packs.length ? (expanded ? profilePagination : '') : '<p class="catalog-empty">Este criador ainda não tem packs publicados.</p>'}`;
   creatorProfilePanel.innerHTML = profileMarkup;
   if (creatorProfilePageError) {
     const feedback = document.createElement('p');
@@ -1568,6 +1735,25 @@ function renderCreatorProfile() {
   creatorProfilePanel.querySelector('.creator-page-previous')?.addEventListener('click', () => openCreatorProfile(creator, creatorProfilePage - 1));
   creatorProfilePanel.querySelector('.creator-page-next')?.addEventListener('click', () => openCreatorProfile(creator, creatorProfilePage + 1));
   bindPackOpenButtons(creatorProfilePanel);
+  if (!creatorProfilePageLoading) mountArtistFeed(creator);
+  creatorProfilePanel.querySelector('.artist-expand')?.addEventListener('click', () => {
+    if (creatorProfilePageLoading) return;
+    const expanded = artistFeed.expanded || creatorProfilePage > 1;
+    artistFeed.expanded = !expanded;
+    if (creatorProfilePage > 1) { void openCreatorProfile(creator, 1); return; }
+    const grid = creatorProfilePanel.querySelector('.creator-packs');
+    grid.classList.toggle('artist-recent', expanded);
+    grid.innerHTML = (expanded ? creatorProfile.packs.slice(0,7) : creatorProfile.packs).map(pack => packCardMarkup(pack)).join('');
+    bindPackOpenButtons(grid);
+    const heading = creatorProfilePanel.querySelector('.creator-packs-heading');
+    heading.firstChild.textContent = expanded ? 'Packs recentes' : 'Todos os packs';
+    heading.querySelector('button').textContent = expanded ? 'Ver todos os ' + creatorProfile.totalPacks + ' packs →' : 'Mostrar recentes';
+    creatorProfilePanel.querySelector('.creator-profile-pagination, .creator-packs-count')?.remove();
+    if (!expanded) {
+      grid.insertAdjacentHTML('afterend', profilePagination);
+      creatorProfilePanel.querySelector('.creator-page-next')?.addEventListener('click', () => openCreatorProfile(creator, 2));
+    }
+  });
 }
 
 function closeCreatorProfile() {
@@ -1604,6 +1790,7 @@ async function openCreatorProfile(creator, page = 1, updateHistory = true) {
   const isPageChange = isExistingProfile;
   const previousScrollTop = appShell.scrollTop;
   if (!isPageChange) {
+    if (activeSampleIndex >= 0) stopBottomPlayer();
     creatorProfile = null;
     pendingCreatorProfile = { cover: creatorAvatarUrl(creator), title: creator.display || creator.username || 'Criador WAVS', label: 'Carregando perfil do criador…' };
   }
@@ -1715,17 +1902,17 @@ function handleStartupPackUpdates(packs) {
     ? currentPacks.filter((pack) => !previousIds.has(String(pack.id)))
     : [];
 
-  if (isStartupCheck) {
+  if (!isStartupCheck || !currentPacks.length) return;
+  startupPackCheckHandled = true;
+  const remember = () => {
     try {
       localStorage.setItem(startupPackSnapshotKey, JSON.stringify({
         version: 1,
         ids: currentPacks.map((pack) => String(pack.id))
       }));
     } catch {}
-  }
-  startupPackCheckHandled = true;
-
-  if (!newlyPublished.length) return;
+  };
+  if (!newlyPublished.length) return remember();
 
   const creators = [...new Set(newlyPublished.map((pack) =>
     pack.user?.display || pack.user?.username || 'Um criador'
@@ -1740,7 +1927,11 @@ function handleStartupPackUpdates(packs) {
     ? `${creatorList} postou ${newlyPublished.length === 1 ? 'um pack novo' : 'packs novos'}: ${titleList}`
     : `${creatorList} postaram packs novos: ${titleList}`;
   const firstPack = newlyPublished[0];
-  setDownloadStatus(message, true, { title: firstPack.title || 'Pack novo', cover: catalogCoverUrl(firstPack) });
+  pendingPackNotice = () => {
+    remember();
+    setDownloadStatus(message, true, { title: firstPack.title || 'Pack novo', cover: catalogCoverUrl(firstPack) });
+  };
+  showPendingPackNotice();
 }
 
 async function loadNewPacks({ quiet = false } = {}) {
@@ -2292,10 +2483,12 @@ function setupSamplePlayers(samples) {
 }
 
 function playableSamples() {
+  if (artistList.isConnected) return artistList.searchResults || [];
   return currentPack ? filteredSamples : sampleSearchList.searchResults || [];
 }
 
 function samplePlayerContainer() {
+  if (artistList.isConnected) return artistList;
   return currentPack ? panel : sampleSearchList;
 }
 
@@ -2441,7 +2634,7 @@ function stopBottomPlayer() {
 
 async function playSample(index) {
   const sample = playableSamples()[index];
-  const pack = currentPack?.pack || sample?.pack;
+  const pack = sample?.pack?.id && artistList.isConnected ? sample.pack : currentPack?.pack || sample?.pack;
   if (!sample?.mp3 || !pack) return;
   stopPackHoverPreview();
   if (activeSampleIndex === index && !bottomPlayerAudio.paused) {
@@ -2511,7 +2704,7 @@ function renderSavedSamples() {
 const sampleDragButton = '<button type="button" class="sample-drag" draggable="true" title="Arrastar MP3 para o FL Studio" aria-label="Arrastar MP3 para o FL Studio">⠿</button>';
 
 function updateDownloadedSampleControls(key) {
-  for (const list of [panel, sampleSearchList]) {
+  for (const list of [panel, sampleSearchList, artistList]) {
     for (const button of list.querySelectorAll('.sample-actions .sample-download[data-url]')) {
       const buttonKey = downloadUrlKey(button.dataset.url);
       if (key && buttonKey !== key) continue;
@@ -2698,7 +2891,7 @@ function handleSampleActions(event) {
   const favorite = event.target.closest('[data-save-sample]');
   if (!favorite) return;
   const sample = playableSamples()[Number(favorite.dataset.saveSample)];
-  const pack = currentPack?.pack || sample?.pack;
+  const pack = sample?.pack?.id && artistList.isConnected ? sample.pack : currentPack?.pack || sample?.pack;
   if (!sample || !pack) return;
   const key = sampleKey(sample, pack);
   const exists = savedSamples.some((entry) => entry.key === key);
@@ -2716,6 +2909,7 @@ function handleSampleActions(event) {
   favorite.setAttribute('aria-pressed', String(!exists));
   favorite.textContent = exists ? '♡' : '♥';
   updateFavoriteCount();
+  if (artistList.isConnected) return;
   if (catalogView === 'favorites') renderCatalog();
   else if (currentPack) refreshSearchSampleRows();
 }
@@ -2728,7 +2922,7 @@ function dragSample(event) {
   window.wavsResolver.dragDownloadedSample(downloadUrlKey(url));
 }
 
-for (const list of [panel, sampleSearchList]) {
+for (const list of [panel, sampleSearchList, artistList]) {
   list.addEventListener('click', handleSampleActions);
   list.addEventListener('dragstart', dragSample);
 }
@@ -3630,7 +3824,7 @@ window.addEventListener('keydown', (event) => {
     void playDownloadedPreview(adjacentDownload(event.key === 'ArrowRight' ? 1 : -1));
     return;
   }
-  const listVisible = !creatorProfile && (currentPack || sampleSearchList.getClientRects().length);
+  const listVisible = artistList.getClientRects().length || (!creatorProfile && (currentPack || sampleSearchList.getClientRects().length));
   if (listVisible && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     const direction = event.key === 'ArrowLeft' ? -1 : 1;
     const index = activeSampleIndex < 0 && direction > 0
@@ -3808,7 +4002,7 @@ function openCatalogAfterUpdateCheck() {
   appUpdateOverlay.setAttribute('aria-hidden', 'true');
   appUpdatePreviousFocus?.focus();
   appUpdatePreviousFocus = null;
-  if (catalogStarted) return;
+  if (catalogStarted) return showPendingPackNotice();
   catalogStarted = true;
   const intro = document.getElementById('startup');
   const loading = Promise.allSettled([loadNewPacks(), loadDiscoveryPacks('all', 'Todos os packs')]);
@@ -3820,6 +4014,7 @@ function openCatalogAfterUpdateCheck() {
     window.removeEventListener('keydown', dismiss);
     document.removeEventListener('visibilitychange', dismiss);
     intro.remove();
+    showPendingPackNotice();
   };
   const limit = setTimeout(dismiss, 8000);
   intro.addEventListener('pointerdown', dismiss, { once: true });
@@ -3849,6 +4044,17 @@ function openCatalogAfterUpdateCheck() {
   }
   void playIntro();
 }
+
+let pendingPackNotice;
+function showPendingPackNotice() {
+  if (!pendingPackNotice || document.getElementById('startup') || document.hidden ||
+      !appUpdateOverlay.classList.contains('hidden') || !downloadStatus.classList.contains('hidden') ||
+      activeDownloadJobs.size || activePackDownload) return;
+  const show = pendingPackNotice;
+  pendingPackNotice = null;
+  show();
+}
+document.addEventListener('visibilitychange', showPendingPackNotice);
 
 const downloadsUpdateNotes = [
   '- Tela de Downloads com botões alinhados, busca e ordenação por data, nome ou BPM',
