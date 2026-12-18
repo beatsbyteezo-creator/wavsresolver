@@ -22,8 +22,9 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
   const element = { classList: { toggle() {}, remove() {} }, dataset: {} };
   const messages = [];
   const samples = [{ mp3: audio.src }];
-  const player = section('renderer.js', 'async function playSample(', 'const sampleFilters');
+  const player = section('renderer.js', 'function downloadDetails(', 'async function saveAppPreference(') + section('renderer.js', 'async function playSample(', 'const sampleFilters');
   await vm.runInNewContext(player + '\nplaySample(0)', {
+    downloadMode: { value: 'producer' },
     playableSamples: () => samples,
     currentPack: { pack: {} },
     activeSampleIndex: 0,
@@ -282,6 +283,7 @@ test('uma prévia já em download não dispara uma confirmação de conclusão',
   const button = { dataset: { url: 'https://cdn.wavs.com/sample.mp3' }, closest: () => null };
   const download = section('renderer.js', 'async function downloadSample(', 'function waitForPackDownload(');
   await vm.runInNewContext(download + '\n downloadSample(button)', {
+    downloadMode: { value: 'producer' },
     button,
     activePackDownload: null,
     bottomPlayerCover: { src: '' },
@@ -360,6 +362,7 @@ test('downloads homônimos preservam as duas prévias e o histórico acima de 50
     url: 'https://cdn.wavs.com/' + i + '.mp3', path: path.join(directory, i + '.mp3')
   })) };
   const context = {
+    downloadFolder: require('../download-folders.cjs').downloadFolder,
     appSettings, fs, path, process, URL, sampleDownloadDirectory: directory,
     reservedPaths: new Set(), requestedDownloads: new Map(), activeDownloads: new Map(),
     mainWindow: { isDestroyed: () => false, webContents: { downloadURL() {} } },

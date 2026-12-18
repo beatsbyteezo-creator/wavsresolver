@@ -4761,3 +4761,7 @@ body[data-theme] .download-progress-track:has(progress[value])::after { content:
 body[data-theme] .download-progress-track::after { background: linear-gradient(90deg,transparent,var(--control-ink),transparent); }
 body[data-theme] .download-progress-track .download-progress-bar[value] { opacity: 1; }
 body[data-theme] .download-status progress::-webkit-progress-value { background: var(--control-ink); }
+
+.download-organization { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; font-size: 13px; }
+.download-organization .custom-select-control { width: min(220px, 100%); }
+.download-organization small { font-size: 12px; color: var(--catalog-label); }

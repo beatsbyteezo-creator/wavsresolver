@@ -280,7 +280,37 @@ function initializeCustomSelects() {
     });
   });
 }
+const downloadMode = document.getElementById('download-mode');
+const examples = {
+  flat: 'Samples e packs juntos na pasta principal.',
+  producer: 'Exemplo: Oliver Zoega / sample.mp3 · Packs e avulsas juntos.',
+  pack: 'Exemplo: Noches / sample.mp3',
+  'producer-pack': 'Exemplo: timmy holiday / Noches / sample.mp3',
+  genre: 'Exemplo: Hip-Hop / sample.mp3'
+};
+function showDownloadMode(mode) {
+  downloadMode.value = Object.hasOwn(examples, mode) ? mode : 'flat';
+  syncCustomSelect(downloadMode);
+  document.getElementById('download-example').textContent = examples[downloadMode.value] + ' Só para novos downloads.';
+}
+let modeChanged = false;
+downloadMode.addEventListener('change', () => {
+  modeChanged = true;
+  showDownloadMode(downloadMode.value);
+  void saveAppPreference('downloadMode', downloadMode.value);
+});
+enhanceSelect(downloadMode);
+showDownloadMode('flat');
 initializeCustomSelects();
+
+function downloadDetails(pack, sample = {}, mode = downloadMode.value) {
+  const genre = pack.genres?.[0] || sample.genres?.[0];
+  return {
+    mode, pack: pack.title,
+    producer: pack.user?.display || pack.user?.username || sample.user_display || sample.user_username,
+    genre: typeof genre === 'string' ? genre : genre?.genre?.title || genre?.title
+  };
+}
 async function saveAppPreference(key, value) {
   try {
     const result = await window.wavsResolver.saveAppPreference(key, value);
@@ -684,7 +714,7 @@ async function playPackHoverPreview(card) {
     bottomPlayerCoverFallback.classList.toggle('hidden', Boolean(cover));
     if (cover) bottomPlayerCover.src = cover;
     bottomPlayerDownload.classList.remove('hidden');
-    for (const [key, value] of Object.entries({ url, title: pack.title || 'wavs-pack-preview', tempo: '', author: creator })) {
+    for (const [key, value] of Object.entries({ url, title: pack.title || 'wavs-pack-preview', tempo: '', author: creator, organization: JSON.stringify(downloadDetails(pack)) })) {
       bottomPlayerDownload.dataset[key] = String(value);
     }
     showBottomPlayer();
@@ -2422,6 +2452,7 @@ async function playSample(index) {
   if (cover) bottomPlayerCover.src = cover;
   bottomPlayerDownload.classList.remove('hidden');
   for (const [key, value] of Object.entries({
+    organization: JSON.stringify(downloadDetails(pack, sample)),
     url: sample.mp3,
     title: sample.title || 'wavs-sample',
     tempo: sample.tempo || '',
@@ -2463,7 +2494,7 @@ function renderSavedSamples() {
     [entry.title, entry.packTitle, entry.user_display].some(value => value?.toLocaleLowerCase().includes(query)));
   const samples = matches.map(entry => ({
     ...entry, pack_id: entry.packId,
-    pack: { id: entry.packId, title: entry.packTitle, thumb: entry.thumb || '' }
+    pack: { id: entry.packId, title: entry.packTitle, user: { display: entry.packProducer }, genres: [entry.packGenre], thumb: entry.thumb || '' }
   }));
   document.querySelector('#sample-empty').hidden = true;
   renderSearchSamples(samples.map(sample => sample.pack), false, samples);
@@ -2517,7 +2548,7 @@ function renderSample(sample, pack, index, searchResult = false) {
   if (downloaded && cover) saveDownloadCover(downloadUrlKey(sample.mp3), cover);
   const saved = savedSamples.some((entry) => entry.key === sampleKey(sample, pack));
   const player = sample.mp3
-    ? `<button class="sample-download" type="button" data-url="${escapeHtml(sample.mp3)}" data-title="${escapeHtml(sample.title)}" data-tempo="${escapeHtml(sample.tempo || '')}" data-author="${escapeHtml(author)}" title="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}" aria-label="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}"><span aria-hidden="true">${downloaded ? '✓' : '↓'}</span><span class="sample-download-label">${downloaded ? 'Baixado' : 'Baixar MP3'}</span></button>`
+    ? `<button class="sample-download" type="button" data-url="${escapeHtml(sample.mp3)}" data-title="${escapeHtml(sample.title)}" data-tempo="${escapeHtml(sample.tempo || '')}" data-organization="${escapeHtml(JSON.stringify(downloadDetails(pack, sample)))}" data-author="${escapeHtml(author)}" title="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}" aria-label="${downloaded ? 'Mostrar arquivo na pasta' : 'Baixar MP3'}"><span aria-hidden="true">${downloaded ? '✓' : '↓'}</span><span class="sample-download-label">${downloaded ? 'Baixado' : 'Baixar MP3'}</span></button>`
     : '<span class="sample-meta">Prévia indisponível</span>';
   const isCurrent = index === activeSampleIndex && searchResult === !currentPack;
   const isPlaying = isCurrent && !bottomPlayerAudio.paused;
@@ -2666,7 +2697,7 @@ function handleSampleActions(event) {
   savedSamples = exists ? savedSamples.filter((entry) => entry.key !== key) : [
     ...savedSamples, {
       key, id: sample.id, title: sample.title, mp3: sample.mp3,
-      packId: String(pack.id), packTitle: pack.title, thumb: coverUrl(pack),
+      packId: String(pack.id), packTitle: pack.title, packProducer: downloadDetails(pack, sample).producer, packGenre: downloadDetails(pack, sample).genre, thumb: coverUrl(pack),
       tempo: sample.tempo, key_value: sample.key_value, key_is_minor: sample.key_is_minor,
       genres: sampleDetails(sample).filter(detail => detail.label === 'Estilo').map(detail => detail.value),
       user_display: sample.user_display || sample.user_username || pack.user?.display || pack.user?.username
@@ -3029,7 +3060,8 @@ async function downloadSample(button) {
     cover: sampleCover?.src || (!button.closest('.sample') && !bottomPlayerCover.classList?.contains('hidden') ? bottomPlayerCover.src : '')
   };
   try {
-    const result = await requestQueuedDownload(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author, '', null, presentation.cover);
+    const result = await requestQueuedDownload(button.dataset.url, button.dataset.title, button.dataset.tempo, button.dataset.author,
+      { ...JSON.parse(button.dataset.organization || '{}'), mode: downloadMode.value }, null, presentation.cover);
     if (result.status === 'started') {
       activeDownloadId = result.downloadId;
       downloadPresentations.set(result.downloadId, presentation);
@@ -3082,6 +3114,7 @@ async function downloadEntirePack(button) {
 
   const task = {
     packId: String(pack.id),
+    mode: downloadMode.value,
     total: downloadable.length,
     finishedCount: 0,
     currentDownloadId: '',
@@ -3134,7 +3167,7 @@ async function downloadEntirePack(button) {
       let result;
       try {
         result = await requestQueuedDownload(
-          sample.mp3, filenameTitle, sample.tempo || '', author, pack.title || 'WAVS Pack', null, cover
+          sample.mp3, filenameTitle, sample.tempo || '', author, downloadDetails(pack, sample, task.mode), null, cover
         );
       } catch (error) {
         task.currentSampleUrl = '';
@@ -3187,7 +3220,7 @@ async function downloadEntirePack(button) {
     const folder = String(pack.title || 'WAVS Pack');
     const summary = task.cancelled
       ? `Download interrompido - ${downloaded}/${task.total} samples baixadas`
-      : `Pack organizado na pasta ${folder} - ${downloaded} baixadas${skipped ? `, ${skipped} ja existentes` : ''}${failed ? `, ${failed} com falha` : ''}${unavailableCount ? `, ${unavailableCount} sem MP3` : ''}`;
+      : `Pack ${folder} - ${downloaded} baixadas${skipped ? `, ${skipped} ja existentes` : ''}${failed ? `, ${failed} com falha` : ''}${unavailableCount ? `, ${unavailableCount} sem MP3` : ''}`;
     downloadProgressBar.classList.add('hidden');
     cancelDownloadButton.classList.add('hidden');
     cancelDownloadButton.disabled = false;
@@ -3535,6 +3568,7 @@ bottomPlayerVolume.addEventListener('change', () => {
   void saveAppPreference('playerVolume', Number(bottomPlayerVolume.value));
 });
 window.wavsResolver.getAppPreferences().then((preferences) => {
+  if (!modeChanged) showDownloadMode(preferences.downloadMode);
   if (!volumeChangedBeforePreferencesLoaded && Number.isFinite(preferences.playerVolume)) {
     bottomPlayerVolume.value = String(preferences.playerVolume);
     bottomPlayerAudio.volume = preferences.playerVolume;

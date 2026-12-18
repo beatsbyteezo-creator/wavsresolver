@@ -52,7 +52,7 @@ async function checkApp() {
     'load-catalog-genres': [], 'get-downloaded-samples': [
       { url: 'https://cdn.wavs.com/old.mp3', title: 'HOSPITAL 84', filename: 'HOSPITAL 84.mp3', size: 1024, downloadedAt: Date.UTC(2026, 0, 1, 12) },
       { url: 'https://cdn.wavs.com/new.mp3', title: 'Faixa longa de demonstração 142bpm_v3', filename: 'Faixa 142bpm_v3.mp3', size: 1048576, downloadedAt: Date.UTC(2026, 0, 2, 12) }
-    ], 'get-app-preferences': {}, 'get-app-version': '2.0.0', 'get-favorite-packs': [],
+    ], 'get-app-preferences': { downloadMode: 'producer' }, 'get-app-version': '2.0.0', 'get-favorite-packs': [],
     'get-sample-download-directory': 'C:/Samples',
     'choose-sample-download-directory': { path: 'C:/Nova pasta', cancelled: false },
     'acknowledge-app-update': { ok: true }
@@ -91,7 +91,7 @@ async function checkApp() {
   ipcMain.handle('load-pack', (_event, url) => {
     const id = Number(url.split('/').pop());
     return id === 999 ? { ok: false, message: 'Pack indisponível' }
-      : { ok: true, packId: id, pack: pack(id), samples: [{ id: 'sample', title: 'Sample', mp3: sampleUrl }] };
+      : { ok: true, packId: id, pack: pack(id), samples: [{ id: 'sample', title: 'Sample', user_display: 'Colaborador', mp3: sampleUrl }] };
   });
   let updateAttempts = 0;
   ipcMain.handle('download-app-update', async () => {
@@ -104,7 +104,10 @@ async function checkApp() {
     return { ok: true };
   });
   let downloadAttempts = 0;
-  ipcMain.handle('download-sample-preview', () => {
+  const destinations = [];
+  ipcMain.handle('download-sample-preview', (_event, url, title, tempo, author, details) => {
+    destinations.push(details);
+    if (destinations.length === 1) return { status: 'error', message: 'Teste de pack' };
     downloadAttempts += 1;
     return downloadAttempts === 1 ? { status: 'error', message: 'Falha simulada' }
       : { status: 'started', downloadId: sampleUrl, filename: 'Sample.mp3' };
@@ -261,6 +264,10 @@ async function checkApp() {
   await until("Boolean(panel.querySelector('.sample-waveform.waveform-ready'))");
   assert.ok(await run("(async () => { const url = panel.querySelector('.sample-waveform').dataset.url; const peaks = await RealWaveform.getPeaks(url, 360); return peaks[30] < peaks[260] && Boolean(localStorage.getItem('wf2:' + url + '|360')); })()"));
   assert.equal(waveformRequests, 1);
+  await run('downloadEntirePack(panel.querySelector(".pack-download"))');
+  assert.equal(destinations[0].mode, 'producer');
+  assert.equal(destinations[0].producer, creator.display);
+  await run("downloadQueue.delete(nextDownloadQueueId); renderDownloadQueue()");
   await run('downloadSample(panel.querySelector(".sample-download:not(.pack-download)"))');
   await run('document.querySelector("#nav-downloads").click(); chooseSampleDestinationButton.click()');
   await until("sampleDestinationPath.textContent === 'C:/Nova pasta'");
@@ -272,6 +279,8 @@ async function checkApp() {
   win.webContents.send('download-finished', { downloadId: sampleUrl, filename: 'Sample.mp3', state: 'completed' });
   await until("downloadQueueList.textContent.includes('Concluído')");
   assert.equal(downloadAttempts, 2);
+  assert.deepEqual(destinations[1], destinations[0]);
+  assert.deepEqual(destinations[2], destinations[0]);
   assert.equal(await run("downloadBpm({title:'Chords 130bpm.wav'})"), 130);
   assert.equal(await run("downloadBpm({title:'Sem indicação.wav'})"), null);
   const downloadRows = await run(`[...downloadQueueList.children].map(row => ({

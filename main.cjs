@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, dialog, session, shell, ipcMain, nativeImage } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { execFileSync } = require('node:child_process');
+const { modes, downloadFolder } = require('./download-folders.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -286,20 +287,7 @@ function startSamplePreviewDownload(rawUrl, rawTitle, rawTempo, rawAuthor, rawFo
   }
   if (!mainWindow || mainWindow.isDestroyed()) throw new Error('A janela do app não está aberta.');
   url.hash = '';
-  let targetDirectory = sampleDownloadDirectory;
-  if (rawFolderName) {
-    let folderName = String(rawFolderName)
-      .trim()
-      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-      .replace(/[. ]+$/g, '')
-      .slice(0, 100);
-    if (!folderName) folderName = 'WAVS Pack';
-    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(folderName)) folderName = `_${folderName}`;
-    const baseDirectory = path.resolve(sampleDownloadDirectory);
-    targetDirectory = path.resolve(baseDirectory, folderName);
-    if (path.dirname(targetDirectory) !== baseDirectory) throw new Error('Nome inv\u00e1lido para a pasta do pack.');
-    fs.mkdirSync(targetDirectory, { recursive: true });
-  }
+  const targetDirectory = downloadFolder(sampleDownloadDirectory, rawFolderName);
   try {
     fs.accessSync(targetDirectory, fs.constants.W_OK);
   } catch {
@@ -766,6 +754,7 @@ ipcMain.handle('load-creator-profile', async (_event, rawId, rawUsername, rawDis
 
 ipcMain.handle('get-favorite-packs', () => appSettings.favoritePacks || []);
 ipcMain.handle('get-app-preferences', () => ({
+  downloadMode: modes.includes(appSettings.downloadMode) ? appSettings.downloadMode : 'flat',
   theme: appSettings.theme === 'light' ? 'light' : 'dark',
   playerVolume: Number.isFinite(appSettings.playerVolume) && appSettings.playerVolume >= 0 && appSettings.playerVolume <= 1
     ? appSettings.playerVolume
@@ -773,6 +762,7 @@ ipcMain.handle('get-app-preferences', () => ({
 }));
 ipcMain.handle('save-app-preference', (_event, rawKey, rawValue) => {
   const key = String(rawKey ?? '');
+  if (key === 'downloadMode' && modes.includes(rawValue)) return persistAppSettings({ downloadMode: rawValue });
   if (key === 'theme') {
     if (rawValue !== 'dark' && rawValue !== 'light') return { ok: false, message: 'O tema selecionado é inválido.' };
     const result = persistAppSettings({ theme: rawValue });
