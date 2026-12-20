@@ -26,12 +26,15 @@
   <div class="app-layout">
     <aside class="app-sidebar" aria-label="Navegação principal">
       <a class="sidebar-brand" href="#top" aria-label="WavsResolver, início"><img class="brand-mark" src="wavs.png" alt="" width="32" height="32"><span>Wavs<span class="brand-light">Resolver</span></span></a>
-      <nav class="sidebar-navigation">
-        <button id="nav-home" class="sidebar-link sidebar-home-link is-active" type="button" aria-current="page"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg></span>Início</button>
-        <button id="nav-explore" class="sidebar-link" type="button"><span aria-hidden="true">⌕</span>Explorar</button>
-        <button id="nav-favorites" class="sidebar-link" type="button"><span aria-hidden="true">♡</span>Favoritos<span id="favorites-count" class="sidebar-count">0</span></button>
-        <button id="nav-downloads" class="sidebar-link" type="button"><span aria-hidden="true">↓</span>Downloads</button>
-        <button id="theme-toggle" class="sidebar-link theme-toggle" type="button" aria-label="Mudar para tema claro" aria-pressed="false"><span aria-hidden="true">&#9788;</span>Tema claro</button>
+      <button class="sidebar-fold" type="button" aria-controls="sidebar-navigation" aria-expanded="true" aria-label="Recolher menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M9 4v16"/></svg></button>
+      <nav id="sidebar-navigation" class="sidebar-navigation">
+        <div class="sidebar-group">DESCOBRIR</div>
+        <button id="nav-home" title="Início" class="sidebar-link sidebar-home-link is-active" type="button" aria-current="page"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z"/></svg></span>Início</button>
+        <button id="nav-explore" title="Explorar" class="sidebar-link" type="button"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16 8l-2.5 5.5L8 16l2.5-5.5Z"/></svg></span>Explorar</button>
+        <div class="sidebar-group library">BIBLIOTECA</div>
+        <button id="nav-favorites" title="Favoritos" class="sidebar-link" type="button"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 4 13C-2 6 7 0 12 7 17 0 26 6 20 13Z"/></svg></span>Favoritos<span id="favorites-count" class="sidebar-count">0</span></button>
+        <button id="nav-downloads" title="Downloads" class="sidebar-link" type="button"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg></span>Downloads</button>
+        <button id="theme-toggle" title="Tema claro" class="sidebar-link theme-toggle" type="button" aria-label="Tema claro" aria-pressed="false"><span aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span>Tema claro</button>
       </nav>
       <div class="sidebar-note"><span class="sidebar-note-dot"></span><span class="sidebar-source">Catálogo público WAVS</span></div>
       <div id="app-version" class="sidebar-version">Versão —</div>

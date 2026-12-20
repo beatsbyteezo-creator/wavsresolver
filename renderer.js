@@ -51,6 +51,24 @@ const exploreNavigationButton = document.querySelector('#nav-explore');
 const favoritesNavigationButton = document.querySelector('#nav-favorites');
 const homeNavigationButton = document.querySelector('#nav-home');
 const themeToggleButton = document.querySelector('#theme-toggle');
+const sidebarFold = document.querySelector('.sidebar-fold');
+const sidebarKey = 'wavsresolver.sidebarCollapsed';
+
+function setSidebarCollapsed(collapsed) {
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  sidebarFold.setAttribute('aria-expanded', String(!collapsed));
+  sidebarFold.title = collapsed ? 'Expandir menu' : 'Recolher menu';
+  sidebarFold.setAttribute('aria-label', sidebarFold.title);
+}
+
+let startCollapsed = false;
+try { startCollapsed = localStorage.getItem(sidebarKey) === 'true'; } catch {}
+setSidebarCollapsed(startCollapsed);
+sidebarFold.addEventListener('click', () => {
+  const collapsed = !document.body.classList.contains('sidebar-collapsed');
+  setSidebarCollapsed(collapsed);
+  try { localStorage.setItem(sidebarKey, String(collapsed)); } catch {}
+});
 const catalogTitle = document.querySelector('#catalog-title');
 const catalogEyebrow = document.querySelector('#catalog-eyebrow');
 const catalogDescription = document.querySelector('#catalog-description');
@@ -160,8 +178,7 @@ function applyTheme(theme) {
   for (const canvas of document.querySelectorAll('.sample-waveform, .bottom-player-waveform, .download-waveform')) {
     canvas.realWaveform?.setColors(waveformColors());
   }
-  themeToggleButton.innerHTML = '<span aria-hidden="true">' + (isLight ? '&#9790;' : '&#9788;') + '</span>Tema ' + (isLight ? 'escuro' : 'claro');
-  themeToggleButton.setAttribute('aria-label', 'Mudar para tema ' + (isLight ? 'escuro' : 'claro'));
+  themeToggleButton.title = 'Mudar para tema ' + (isLight ? 'escuro' : 'claro');
   themeToggleButton.setAttribute('aria-pressed', String(isLight));
 }
 function syncCustomSelect(select) {
@@ -1139,7 +1156,7 @@ let coverIndex = 0;
 function scheduleCoverChange() {
   clearTimeout(coverTimer);
   if (!coversVisible || document.hidden || stillCovers.matches || homeArt.children.length < 3) return;
-  coverTimer = setTimeout(advanceCovers, 4200);
+  coverTimer = setTimeout(advanceCovers, 2800);
 }
 
 async function advanceCovers() {
@@ -1151,7 +1168,7 @@ async function advanceCovers() {
   next.src = sources[coverIndex++ % sources.length];
   try { await next.decode(); } catch { return scheduleCoverChange(); }
   if (left !== homeArt.firstElementChild || !coversVisible || document.hidden || stillCovers.matches) return;
-  const timing = { duration: 800, easing: 'cubic-bezier(.22,.72,.2,1)' };
+  const timing = { duration: 600, easing: 'cubic-bezier(.25,.8,.25,1)' };
   homeArt.append(next);
   left.className = 'departing';
   const motion = left.animate([
