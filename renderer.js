@@ -327,17 +327,33 @@ function loadingIndicatorMarkup(message, className = '') {
 }
 function dismissDownloadStatus() {
   if (downloadStatus.classList.contains('hidden') || downloadStatus.classList.contains('is-leaving')) return;
+  clearTimeout(downloadStatusDismissTimer);
   downloadStatus.classList.add('is-leaving');
   downloadStatusDismissTimer = setTimeout(() => {
     downloadStatus.classList.add('hidden');
     downloadStatus.classList.remove('is-leaving');
     showPendingPackNotice();
-  }, 700);
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 740);
+}
+const noticeTitle = document.querySelector('#notice-title');
+const noticeDetail = document.querySelector('#notice-detail');
+const noticeMeta = document.querySelector('#notice-meta');
+function setNoticeProgress(percent) {
+  if (percent == null) downloadProgressBar.removeAttribute('value');
+  else { downloadProgressBar.value = percent; downloadStatus.style.setProperty('--fraction', String(downloadProgressBar.value / 100)); }
 }
 function setDownloadStatus(message, success = false, presentation = null) {
   clearTimeout(downloadStatusDismissTimer);
   downloadStatus.classList.remove('is-leaving');
-  downloadMessage.textContent = message || '';
+  const progress = !downloadProgressBar.classList.contains('hidden');
+  const kind = presentation?.kind || (progress ? 'progress' : success ? 'done' : 'message');
+  downloadStatus.dataset.kind = kind;
+  const title = presentation?.heading || (kind === 'done' ? 'Download concluído' : kind === 'progress' ? 'Baixando arquivo' : message);
+  const detail = presentation?.detail || (title !== message ? message : '');
+  if (noticeTitle.textContent !== title) noticeTitle.textContent = title || '';
+  if (noticeDetail.textContent !== detail) noticeDetail.textContent = detail || '';
+  downloadMessage.title = message || '';
+  noticeMeta.textContent = progress ? (downloadProgressBar.hasAttribute('value') ? downloadProgressBar.value + '%' : '') : (success ? 'agora' : '');
   const isUpdate = presentation?.kind === 'update';
   downloadArtwork.classList.toggle('hidden', !presentation?.cover || isUpdate);
   downloadUpdateIcon.classList.toggle('hidden', !isUpdate);
@@ -345,7 +361,7 @@ function setDownloadStatus(message, success = false, presentation = null) {
     const progress = Number.isFinite(Number(presentation.progress)) ? Math.max(0, Math.min(100, Number(presentation.progress))) : 0;
     downloadUpdateIcon.style.setProperty('--update-fill', `${progress}%`);
   }
-  if (presentation?.cover) downloadArtwork.src = presentation.cover;
+  if (presentation?.cover && downloadArtwork.getAttribute('src') !== presentation.cover) downloadArtwork.src = presentation.cover;
   downloadStatus.classList.toggle('has-artwork', Boolean(presentation?.cover));
   downloadStatus.classList.toggle('is-update', isUpdate);
   downloadStatus.classList.toggle('hidden', !message);
@@ -362,12 +378,11 @@ function updateDownloadStatus(data) {
   }
   const filePercent = data.total ? Math.min(1, Math.max(0, data.received / data.total)) : null;
   const isPackBatchDownload = Boolean(activePackDownload?.currentSampleUrl === data.downloadId);
-  const percent = isPackBatchDownload && filePercent !== null
-    ? Math.round(((activePackDownload.finishedCount + filePercent) / activePackDownload.total) * 100)
+  const percent = isPackBatchDownload
+    ? Math.min(99, Math.round(((activePackDownload.finishedCount + (filePercent ?? 0)) / activePackDownload.total) * 100))
     : filePercent === null ? null : Math.round(filePercent * 100);
   downloadProgressBar.classList.remove('hidden');
-  if (percent === null) downloadProgressBar.removeAttribute('value');
-  else downloadProgressBar.value = percent;
+  setNoticeProgress(percent);
   cancelDownloadButton.classList.toggle('hidden', !activeDownloadId);
   cancelDownloadButton.disabled = cancellingDownloadIds.has(activeDownloadId);
   const presentation = downloadPresentations.get(data.downloadId);
@@ -1928,7 +1943,9 @@ function handleStartupPackUpdates(packs) {
   const firstPack = newlyPublished[0];
   pendingPackNotice = () => {
     remember();
-    setDownloadStatus(message, true, { title: firstPack.title || 'Pack novo', cover: catalogCoverUrl(firstPack) });
+    setDownloadStatus(message, true, { kind: 'release',
+      heading: creatorList + (creators.length > 1 ? ' postaram packs novos' : newlyPublished.length > 1 ? ' postou packs novos' : ' postou um pack novo'),
+      detail: titleList, title: firstPack.title || 'Pack novo', cover: catalogCoverUrl(firstPack) });
   };
   showPendingPackNotice();
 }
@@ -3357,13 +3374,14 @@ async function downloadEntirePack(button) {
       const filenameTitle = occurrence > 1
         ? `${title.slice(0, Math.max(1, maxTitleLength - duplicateSuffix.length)).trimEnd()}${duplicateSuffix}`
         : title;
-      const presentation = { title: `${index + 1}/${downloadable.length} - ${title}`, cover };
+      const presentation = { title: `${index + 1}/${downloadable.length} - ${title}`, cover, heading: `Baixando ${pack.title || 'pack'} · ${index + 1} de ${downloadable.length}`, detail: title };
       clearTimeout(downloadStatusDismissTimer);
+      downloadProgressBar.classList.remove('hidden');
+      setNoticeProgress(Math.round(task.finishedCount / task.total * 100));
       setDownloadStatus(presentation.title, false, presentation);
       clearTimeout(downloadStatusDismissTimer);
       downloadStatus.setAttribute('aria-busy', 'true');
-      downloadProgressBar.classList.remove('hidden');
-      downloadProgressBar.value = Math.round((task.finishedCount / task.total) * 100);
+
 
       let result;
       try {
@@ -3382,7 +3400,7 @@ async function downloadEntirePack(button) {
         task.currentSampleUrl = '';
         skipped += 1;
         task.finishedCount += 1;
-        downloadProgressBar.value = Math.round((task.finishedCount / task.total) * 100);
+        setNoticeProgress(Math.round(task.finishedCount / task.total * 100));
         continue;
       }
       if (result.status !== 'started') {
@@ -3427,7 +3445,12 @@ async function downloadEntirePack(button) {
     cancelDownloadButton.disabled = false;
     activePackDownload = null;
     if (downloaded > 0) playNotificationBubble();
-    setDownloadStatus(summary, !task.cancelled && failed === 0, { title: folder, cover });
+    setDownloadStatus(summary, !task.cancelled && failed === 0, {
+      title: folder, cover, kind: task.cancelled || failed ? 'message' : 'done',
+      heading: task.cancelled ? 'Download interrompido' : failed ? 'Pack com falhas' : 'Download concluído',
+      detail: !task.cancelled && !failed && !skipped && !unavailableCount
+        ? folder + ' · ' + downloaded + (downloaded === 1 ? ' sample baixada' : ' samples baixadas') : summary
+    });
   } catch (error) {
     downloadProgressBar.classList.add('hidden');
     cancelDownloadButton.classList.add('hidden');
@@ -3881,13 +3904,13 @@ cancelDownloadButton.addEventListener('click', async () => {
     if (!result.ok) {
       if (activePackDownload) activePackDownload.cancelled = false;
       cancellingDownloadIds.delete(downloadId);
-      setDownloadStatus(result.message || 'Não foi possível cancelar este download.', false, presentation);
+      setDownloadStatus(result.message || 'Não foi possível cancelar este download.', false, { cover: presentation?.cover });
       cancelDownloadButton.disabled = false;
     }
   } catch (error) {
     if (activePackDownload) activePackDownload.cancelled = false;
     cancellingDownloadIds.delete(downloadId);
-    setDownloadStatus(error.message || 'Não foi possível cancelar este download.', false, presentation);
+    setDownloadStatus(error.message || 'Não foi possível cancelar este download.', false, { cover: presentation?.cover });
     cancelDownloadButton.disabled = false;
   }
 });
@@ -4006,6 +4029,22 @@ function openCatalogAfterUpdateCheck() {
   const intro = document.getElementById('startup');
   const loading = Promise.allSettled([loadNewPacks(), loadDiscoveryPacks('all', 'Todos os packs')]);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Contour lines printed on the sleeve. Draw once, animate only the outer layers.
+  const print = intro.querySelector('.startup-sleeve svg');
+  if (print) {
+    for (let i = 0; i < 38; i++) {
+      const y = 32 + i * 2.2;
+      const peak = 9 + 42 * Math.sin(i / 37 * Math.PI);
+      const x = 58 + i * 2.7;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      line.setAttribute('d', `M-3 ${y} C32 ${y} ${x-40} ${y+peak*.5} ${x} ${y-peak*.7} S180 ${y+peak*.25} 223 ${y-8}`);
+      line.setAttribute('stroke', '#121212');
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke-width', '1.45');
+      print.append(line);
+    }
+    appUpdateCard.querySelector('.update-art').append(print.closest('.startup-art').cloneNode(true));
+  }
   intro.hidden = false;
   const label = intro.querySelector('small');
   const dismiss = () => {
@@ -4027,10 +4066,10 @@ function openCatalogAfterUpdateCheck() {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const stage = text => {
     label.textContent = text;
-    label.animate([{ opacity: 0 }, { opacity: .8 }], { duration: 180 });
+    label.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: .72, transform: 'none' }], { duration: 340, easing: 'ease-out' });
   };
   async function playIntro() {
-    await wait(950);
+    await wait(1150);
     if (!intro.isConnected) return;
     stage('Carregando packs');
     await Promise.all([loading, wait(1400)]);
@@ -4039,7 +4078,7 @@ function openCatalogAfterUpdateCheck() {
       stage('Bem-vindo ao WavsResolver');
       await wait(1050);
     }
-    if (intro.isConnected) intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).onfinish = dismiss;
+    if (intro.isConnected) intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 520, easing: 'ease-in-out' }).onfinish = dismiss;
   }
   void playIntro();
 }
@@ -4118,25 +4157,7 @@ function renderAppUpdateStatus(data) {
   }
 }
 
-function drawUpdateSleeve() {
-  // Contour lines printed on the sleeve. Draw once, animate only the outer layers.
-  const print = appUpdateCard.querySelector('.update-disc-sleeve svg');
-  if (print) {
-    for (let i = 0; i < 38; i++) {
-      const y = 32 + i * 2.2;
-      const peak = 9 + 42 * Math.sin(i / 37 * Math.PI);
-      const x = 58 + i * 2.7;
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      line.setAttribute('d', `M-3 ${y} C32 ${y} ${x-40} ${y+peak*.5} ${x} ${y-peak*.7} S180 ${y+peak*.25} 223 ${y-8}`);
-      line.setAttribute('stroke', '#121212');
-      line.setAttribute('fill', 'none');
-      line.setAttribute('stroke-width', '1.45');
-      print.append(line);
-    }
-  }
-}
 window.wavsResolver.onAppUpdateStatus(renderAppUpdateStatus);
-drawUpdateSleeve();
 openCatalogAfterUpdateCheck();
 appUpdateNowButton.addEventListener('click', async () => {
   if (appUpdateNowButton.disabled) return;

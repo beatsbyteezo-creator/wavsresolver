@@ -175,7 +175,7 @@ test('o catálogo inicia durante a verificação silenciosa e não reinicia apó
     appUpdatePreviousFocus: null,
     catalogStarted: false,
     document: {
-      getElementById: () => ({ querySelector: () => ({}), addEventListener() {}, remove() {} }),
+      getElementById: () => ({ querySelector: selector => selector === 'small' ? {} : null, addEventListener() {}, remove() {} }),
       addEventListener() {}, removeEventListener() {}
     },
     window: { addEventListener() {}, removeEventListener() {} },
