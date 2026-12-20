@@ -4234,3 +4234,36 @@ window.wavsResolver.getFavoritePacks().then((packs) => {
   updateCatalogGenreOptions();
   renderCatalog();
 }).catch((error) => setStatus(error.message || 'Não foi possível carregar os packs salvos.'));
+
+function prepareCoverHalo(event) {
+  const card = event.target.closest('.catalog-card');
+  const cover = card?.querySelector('img.catalog-cover');
+  const source = cover?.currentSrc;
+  if (!source || !cover.naturalWidth || card.dataset.haloSource === source) return;
+  card.dataset.haloSource = source;
+  card.classList.remove('has-cover-halo-image');
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const context = canvas.getContext('2d');
+  try {
+    context.drawImage(cover, 0, 0, 16, 16);
+    const pixels = context.getImageData(0, 0, 16, 16).data;
+    const colors = new Map();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const rgb = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      const saturation = Math.max(...rgb) - Math.min(...rgb);
+      if (pixels[i + 3] < 128 || saturation < 24) continue;
+      const bucket = rgb.map(channel => channel >> 5).join(' ');
+      const weight = (colors.get(bucket)?.weight || 0) + 32 + saturation;
+      colors.set(bucket, { rgb, weight });
+    }
+    const dominant = [...colors.values()].sort((a, b) => b.weight - a.weight)[0];
+    card.style.setProperty('--cover-light', dominant ? dominant.rgb.join(' ') : '160 160 160');
+  } catch {
+    // A remote image can be displayed even when its pixels cannot be read.
+    card.style.setProperty('--cover-halo-image', 'url(' + JSON.stringify(source) + ')');
+    card.classList.add('has-cover-halo-image');
+  }
+}
+document.addEventListener('pointerover', prepareCoverHalo);
+document.addEventListener('focusin', prepareCoverHalo);

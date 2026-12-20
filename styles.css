@@ -5147,3 +5147,34 @@ body[data-theme] #packs-view .creator-search-suggestions {
 body[data-theme="light"] #packs-view .creator-search-suggestions {
   background: #fafafa;
 }
+
+/* Pack card hover and controls */
+
+  .catalog-card:has(.catalog-media-shell) {position:relative; isolation:isolate;}
+  .catalog-card:has(.catalog-media-shell)::before {
+    content:'';position:absolute;inset:-9px -8px 12px;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%,rgb(var(--cover-light, 160 160 160) / .65),transparent 76%);
+    border-radius:24px;opacity:0;transform:scale(.94);
+    transition:opacity 250ms ease,transform 250ms ease;
+  }
+  .catalog-card:has(.catalog-media-shell):is(:hover,:focus-within)::before {opacity:1;transform:scale(1.04)}
+  .catalog-card:has(.catalog-media-shell) .catalog-media img {transition:transform 240ms ease;}
+  .catalog-card:has(.catalog-media-shell):is(:hover,:focus-within) .catalog-media img {transform:scale(1.025)}
+  .catalog-card:has(.catalog-media-shell) :is(.catalog-arrow,.favorite-pack-button,.catalog-preview-button) {
+    background:#101010e8!important;color:#fff!important;border:0!important;
+    box-shadow:none!important;border-radius:8px!important;width:30px;height:30px;
+    transition:opacity 160ms,transform 200ms,background-color 160ms;
+  }
+  .catalog-card:has(.catalog-media-shell) .catalog-arrow {font-size:16px;}
+  .catalog-card:has(.catalog-media-shell) .favorite-pack-button {font-size:17px;}
+  .catalog-card:has(.catalog-media-shell) .catalog-preview-button svg {width:19px;height:19px;}
+  .catalog-card:has(.catalog-media-shell) :is(.favorite-pack-button,.catalog-preview-button):is(:hover,:focus-visible,[aria-pressed=true]) {background:#f5f5f5!important;color:#111!important;}
+  @media(prefers-reduced-motion:reduce){
+    .catalog-card:has(.catalog-media-shell)::before,.catalog-card:has(.catalog-media-shell) .catalog-media img {transition:none;}
+    .catalog-card:has(.catalog-media-shell):is(:hover,:focus-within) .catalog-media img {transform:none;}
+  }
+.catalog-card.has-cover-halo-image:has(.catalog-media-shell)::before {
+  background: center / cover no-repeat var(--cover-halo-image);
+  filter: blur(20px);
+}
+.catalog-card.has-cover-halo-image:has(.catalog-media-shell):is(:hover,:focus-within)::before { opacity: .34; }
