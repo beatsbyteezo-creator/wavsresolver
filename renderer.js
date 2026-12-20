@@ -19,7 +19,6 @@ const appUpdateMessage = document.querySelector('#app-update-message');
 const appUpdateProgress = document.querySelector('#app-update-progress');
 const appUpdateProgressWrap = document.querySelector('#app-update-progress-wrap');
 const appUpdateProgressText = document.querySelector('#app-update-progress-text');
-const appUpdateSignal = document.querySelector('.app-update-signal');
 const appLayout = document.querySelector('.app-layout');
 const sampleSearchResults = document.querySelector('#sample-search-results');
 const sampleSearchList = document.querySelector('#sample-search-list');
@@ -4083,7 +4082,8 @@ function renderAppUpdateStatus(data) {
   const installing = data.state === 'downloaded';
   const downloading = ['download-started', 'progress'].includes(data.state);
   const busy = downloading || installing;
-  appUpdateKicker.textContent = 'Nova versão';
+  appUpdateKicker.textContent = installing ? 'Instalando' : downloadFailed || installFailed ? 'Falha na atualização'
+    : downloading ? 'Download em andamento' : 'Nova versão';
   appUpdateTitle.textContent = 'Atualização obrigatória';
   appUpdateNotesPanel.classList.remove('hidden');
   appUpdateNotesHeading.textContent = 'Novidades';
@@ -4096,7 +4096,7 @@ function renderAppUpdateStatus(data) {
   }
 
   const percent = installing || installFailed ? 100 : Math.max(0, Math.min(100, Number(data.percent) || 0));
-  appUpdateSignal.style.setProperty('--update-scale', String(percent / 100));
+  appUpdateCard.style.setProperty('--update-scale', String(percent / 100));
   if (data.state === 'download-started') appUpdateProgress.removeAttribute('value');
   else appUpdateProgress.value = percent;
   appUpdateProgressWrap.classList.toggle('hidden', !busy);
@@ -4118,7 +4118,25 @@ function renderAppUpdateStatus(data) {
   }
 }
 
+function drawUpdateSleeve() {
+  // Contour lines printed on the sleeve. Draw once, animate only the outer layers.
+  const print = appUpdateCard.querySelector('.update-disc-sleeve svg');
+  if (print) {
+    for (let i = 0; i < 38; i++) {
+      const y = 32 + i * 2.2;
+      const peak = 9 + 42 * Math.sin(i / 37 * Math.PI);
+      const x = 58 + i * 2.7;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      line.setAttribute('d', `M-3 ${y} C32 ${y} ${x-40} ${y+peak*.5} ${x} ${y-peak*.7} S180 ${y+peak*.25} 223 ${y-8}`);
+      line.setAttribute('stroke', '#121212');
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke-width', '1.45');
+      print.append(line);
+    }
+  }
+}
 window.wavsResolver.onAppUpdateStatus(renderAppUpdateStatus);
+drawUpdateSleeve();
 openCatalogAfterUpdateCheck();
 appUpdateNowButton.addEventListener('click', async () => {
   if (appUpdateNowButton.disabled) return;
