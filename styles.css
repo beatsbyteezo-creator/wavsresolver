@@ -5024,7 +5024,7 @@ body.home-search-active[data-theme="light"] .creator-search-suggestions {
   body.home-search-active .catalog-search-controls { padding-right: 110px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  body.home-search-ready .catalog-results { animation: home-search-reveal 240ms ease-out both; }
+  body.home-search-ready :is(#catalog-status, #search-pack-heading) { animation: home-search-reveal 240ms ease-out both; }
   body.home-search-active .creator-search-suggestions:not(.hidden) { animation: home-search-reveal 160ms ease-out both; }
 }
 @keyframes home-search-reveal {
@@ -5133,4 +5133,17 @@ body[data-theme="light"] :is(.catalog-search, .sample-search) input::placeholder
 }
 #packs-view:has(#explore-feed:not(.hidden)) :is(.catalog-toolbar, .catalog-filter-scope) {
   display: none;
+}
+
+/* Keep the opaque suggestion menu above the result cards. */
+#packs-view .catalog-heading:has(.creator-search-suggestions:not(.hidden)) {
+  position: relative;
+  z-index: 5;
+}
+body[data-theme] #packs-view .creator-search-suggestions {
+  background: #202020;
+  backdrop-filter: none;
+}
+body[data-theme="light"] #packs-view .creator-search-suggestions {
+  background: #fafafa;
 }

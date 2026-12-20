@@ -1147,11 +1147,12 @@ const stillCovers = matchMedia('(prefers-reduced-motion: reduce)');
 let coverTimer;
 let coversVisible = false;
 let coverIndex = 0;
+let coverChangeInFlight = false;
 
-function scheduleCoverChange() {
+function scheduleCoverChange(delay = 2800) {
   clearTimeout(coverTimer);
-  if (!coversVisible || document.hidden || stillCovers.matches || homeArt.children.length < 3) return;
-  coverTimer = setTimeout(advanceCovers, 2800);
+  if (coverChangeInFlight || !coversVisible || document.hidden || stillCovers.matches || homeArt.children.length < 3) return;
+  coverTimer = setTimeout(advanceCovers, delay);
 }
 
 async function advanceCovers() {
@@ -1161,8 +1162,17 @@ async function advanceCovers() {
   const next = new Image();
   next.alt = '';
   next.src = sources[coverIndex++ % sources.length];
-  try { await next.decode(); } catch { return scheduleCoverChange(); }
-  if (left !== homeArt.firstElementChild || !coversVisible || document.hidden || stillCovers.matches) return;
+  coverChangeInFlight = true;
+  try {
+    await next.decode();
+  } catch {
+    coverChangeInFlight = false;
+    return scheduleCoverChange();
+  }
+  if (left !== homeArt.firstElementChild || !coversVisible || document.hidden || stillCovers.matches) {
+    coverChangeInFlight = false;
+    return scheduleCoverChange();
+  }
   const timing = { duration: 600, easing: 'cubic-bezier(.25,.8,.25,1)' };
   homeArt.append(next);
   left.className = 'departing';
@@ -1174,15 +1184,20 @@ async function advanceCovers() {
   right.animate([{ transform:'translateX(67.5%) rotate(12deg)' }, { transform:'translateY(-7%)' }], timing);
   next.animate([{ transform:'translateX(84%) rotate(18deg) scale(.84)', opacity:0 },
     { transform:'translateX(67.5%) rotate(12deg)', opacity:1 }], timing);
-  motion.onfinish = () => left.remove();
-  scheduleCoverChange();
+  const finish = () => {
+    left.remove();
+    coverChangeInFlight = false;
+    scheduleCoverChange(2200);
+  };
+  motion.onfinish = finish;
+  motion.oncancel = finish;
 }
 
 new IntersectionObserver(([entry]) => {
   coversVisible = entry.isIntersecting;
   scheduleCoverChange();
 }).observe(homeArt);
-stillCovers.addEventListener('change', scheduleCoverChange);
+stillCovers.addEventListener('change', () => scheduleCoverChange());
 
 function renderHomeHighlights() {
   const explore = sidebarSection === 'explore' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError
@@ -4023,7 +4038,7 @@ window.wavsResolver.onDownloadFinished((data) => {
   if (data.state === 'completed') playNotificationBubble();
   setDownloadStatus(name, data.state === 'completed', presentation);
 });
-document.addEventListener('visibilitychange', scheduleCoverChange);
+document.addEventListener('visibilitychange', () => scheduleCoverChange());
 
 function openCatalogAfterUpdateCheck() {
   appLayout.inert = false;

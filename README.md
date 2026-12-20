@@ -13,7 +13,7 @@
 
 </div>
 
-![Início do WavsResolver com busca e últimos lançamentos](docs/inicio.jpg)
+![Início do WavsResolver com busca e últimos lançamentos](docs/inicio-atual.png)
 
 ## Recursos
 
@@ -32,9 +32,13 @@ Confira os destaques e os packs mais baixados do mês. Clique em uma imagem para
 
 | Tema escuro | Tema claro |
 | :---: | :---: |
-| [![Explorar em tema escuro](docs/explorar.jpg)](docs/explorar.jpg) | [![Explorar em tema claro](docs/claro.jpg)](docs/claro.jpg) |
+| [![Explorar em tema escuro](docs/explorar-atual.png)](docs/explorar-atual.png) | [![Explorar em tema claro](docs/explorar-claro.png)](docs/explorar-claro.png) |
 
-_Capturas da versão 2.3 com uma seleção de demonstração. O catálogo disponível pode variar._
+| Busca no Início | Página de pack no tema claro |
+| :---: | :---: |
+| [![Busca com packs e samples relacionados](docs/busca-atual.png)](docs/busca-atual.png) | [![Página de pack no tema claro](docs/pack-claro.png)](docs/pack-claro.png) |
+
+_Capturas do app com dados de demonstração. O catálogo disponível pode variar._
 
 > [!IMPORTANT]
 > O download salva a **prévia em MP3**, mesmo quando o nome da faixa menciona WAV. O arquivo original e as condições de uso estão disponíveis no [WAVS](https://wavs.com). Confira a licença antes de usar o áudio em uma produção.
