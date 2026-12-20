@@ -35,7 +35,6 @@ const refreshCatalogButton = document.querySelector('#refresh-catalog');
 const catalogSearchInput = document.querySelector('#catalog-search');
 const creatorSearchSuggestions = document.querySelector('#creator-search-suggestions');
 const catalogGenreSelect = document.querySelector('#catalog-genre');
-const catalogPeriodSelect = document.querySelector('#catalog-period');
 const catalogSortSelect = document.querySelector('#catalog-sort');
 const catalogEmpty = document.querySelector('#catalog-empty');
 const activeFilterList = document.querySelector('#active-filter-list');
@@ -288,7 +287,6 @@ function enhanceSelect(select) {
   syncCustomSelect(select);
 }
 function initializeCustomSelects() {
-  enhanceSelect(catalogPeriodSelect);
   enhanceSelect(catalogSortSelect);
   document.addEventListener('pointerdown', (event) => {
     document.querySelectorAll('.custom-select-control.is-open').forEach((wrapper) => {
@@ -832,7 +830,6 @@ function renderActiveFilters() {
   const query = catalogSearchInput.value.trim();
   if (query) filters.push({ key: 'search', label: `Busca: ${query}` });
   if (catalogGenreSelect.value) filters.push({ key: 'genre', label: `Gênero: ${catalogGenreSelect.value}` });
-  if (catalogPeriodSelect.value) filters.push({ key: 'period', label: `Período: ${catalogPeriodSelect.options[catalogPeriodSelect.selectedIndex].text}` });
   if (!globalSearchMode && catalogSortSelect.value !== 'newest') filters.push({ key: 'sort', label: `Ordem: ${catalogSortSelect.options[catalogSortSelect.selectedIndex].text}` });
   activeFilterList.replaceChildren(...filters.map(({ key, label }) => {
     const chip = document.createElement('button');
@@ -859,8 +856,6 @@ function renderActiveFilters() {
         genreFilterPage = 0;
         genreFilterLastPage = 0;
         genreFilterTotal = 0;
-      } else if (key === 'period') {
-        catalogPeriodSelect.value = '';
       } else if (key === 'sort') {
         catalogSortSelect.value = 'newest';
       }
@@ -1191,7 +1186,7 @@ stillCovers.addEventListener('change', scheduleCoverChange);
 
 function renderHomeHighlights() {
   const explore = sidebarSection === 'explore' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError
-    && (!genreFilterId || genreFilterId === 'all') && !catalogPeriodSelect.value && catalogSortSelect.value === 'newest';
+    && (!genreFilterId || genreFilterId === 'all') && catalogSortSelect.value === 'newest';
   exploreFeed.classList.toggle('hidden', !explore);
   if (explore) {
     catalogTitle.textContent = 'Explorar';
@@ -1199,9 +1194,13 @@ function renderHomeHighlights() {
   }
   const showGenres = sidebarSection === 'home' && !globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
   const showHome = showGenres && (!genreFilterId || genreFilterId === 'all');
-  document.body.classList.toggle('home-landing', showHome);
+  const searchInHome = sidebarSection === 'home' && globalSearchMode && !creatorProfile && !creatorProfileLoading && !creatorProfileError;
+  document.body.classList.toggle('home-landing', showHome || searchInHome);
+  document.body.classList.toggle('home-search-active', searchInHome);
+  document.body.classList.toggle('home-search-ready', searchInHome && !globalSearchLoading);
   recentGenres.classList.toggle('hidden', !showGenres);
   recentShelf.classList.toggle('hidden', !showHome || (!catalogPacks.length && !catalogRefreshInFlight));
+  if (searchInHome) catalogTitle.textContent = 'Encontre seu próximo som.';
   if (!showGenres) return;
   if (showHome) {
     renderPackCards(recentList, homeRecentPacks(), { reveal: true, recent: true, skeleton: catalogRefreshInFlight });
@@ -1397,13 +1396,10 @@ function renderCatalogPagination(showPages) {
 
 function renderCatalog() {
   catalogRenderPending = false;
-  syncCustomSelect(catalogPeriodSelect);
   syncCustomSelect(catalogSortSelect);
   homeSortSelect.value = catalogSortSelect.value === 'samples' ? 'samples' : 'newest';
   const query = catalogSearchInput.value.trim().toLocaleLowerCase();
   const selectedGenre = catalogGenreSelect.value.toLocaleLowerCase();
-  const periodDays = Number(catalogPeriodSelect.value) || null;
-  const cutoff = periodDays ? Date.now() - periodDays * 24 * 60 * 60 * 1000 : null;
   const isFavoritesView = catalogView === 'favorites';
   if (isFavoritesView || catalogSearchInput.value) recentBar.hidden = true;
   const discoveryView = Boolean(genreFilterId && !isFavoritesView);
@@ -1413,7 +1409,7 @@ function renderCatalog() {
     ? 'Os filtros se aplicam aos seus packs salvos.'
     : globalSearchMode || genreView
       ? 'Os filtros se aplicam aos resultados carregados.'
-      : 'Período e ordenação se aplicam à página atual.';
+      : 'A ordenação se aplica à página atual.';
   const catalogSource = isFavoritesView ? favoritePacks : globalSearchMode ? globalSearchPacks : discoveryView ? discoveryPacks : catalogPacks;
   const searchView = globalSearchMode && !isFavoritesView;
   catalogSortSelect.closest('.catalog-sort-field').classList.toggle('hidden', searchView);
@@ -1421,10 +1417,9 @@ function renderCatalog() {
     const genres = (pack.genres || []).map((genre) => typeof genre === 'string' ? genre : genre?.title).filter(Boolean);
     const creator = pack.user?.display || pack.user?.username || '';
     const searchText = [pack.title, creator, ...genres].join(' ').toLocaleLowerCase();
-    const date = getPackReleaseDate(pack);
+
     return ((!globalSearchMode || isFavoritesView) && query ? searchText.includes(query) : true)
-      && (!selectedGenre || genres.some((genre) => genre.toLocaleLowerCase() === selectedGenre))
-      && (!cutoff || (date && date.getTime() >= cutoff));
+      && (!selectedGenre || genres.some((genre) => genre.toLocaleLowerCase() === selectedGenre));
   });
   filteredCatalogPacks = searchView ? matchingPacks : sortPacks(matchingPacks);
   const visiblePacks = isFavoritesView || globalSearchMode || discoveryView
@@ -1494,7 +1489,7 @@ function renderCatalog() {
     catalogStatus.textContent = globalSearchError;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (globalSearchMode) {
-    catalogStatus.textContent = `${(selectedGenre || cutoff ? sampleSearchList.searchResults?.length || 0 : globalSearchTotal).toLocaleString('pt-BR')} samples encontradas para "${catalogSearchInput.value.trim()}" · Em alta`;
+    catalogStatus.textContent = `${(selectedGenre ? sampleSearchList.searchResults?.length || 0 : globalSearchTotal).toLocaleString('pt-BR')} samples encontradas para "${catalogSearchInput.value.trim()}" · Em alta`;
     catalogStatus.setAttribute('aria-busy', 'false');
   } else if (query && query.length < 2 && catalogView !== 'favorites') {
     catalogStatus.textContent = 'Digite pelo menos 2 caracteres para buscar no catálogo WAVS.';
@@ -2155,7 +2150,6 @@ function resetCatalogFilters() {
   catalogSearchInput.value = '';
   creatorProfileRequestVersion += 1;
   catalogGenreSelect.value = '';
-  catalogPeriodSelect.value = '';
   catalogSortSelect.value = 'newest';
   creatorProfile = null;
   creatorProfileLoading = false;
@@ -2437,7 +2431,7 @@ function waveformColors() {
   const isLight = document.body.dataset.theme === 'light';
   return {
     played: isLight ? '#000000' : '#FFFFFF',
-    idle: isLight ? 'rgba(63,48,80,.46)' : 'rgba(229,224,239,.48)'
+    idle: isLight ? 'rgba(65,65,65,.46)' : 'rgba(229,224,239,.48)'
   };
 }
 
@@ -3669,10 +3663,6 @@ catalogGenreSelect.addEventListener('change', () => {
     return;
   }
   loadDiscoveryPacks(genreId, catalogGenreSelect.value);
-});
-catalogPeriodSelect.addEventListener('change', () => {
-  visiblePackCount = 12;
-  renderCatalog();
 });
 catalogSortSelect.addEventListener('change', () => {
   visiblePackCount = 12;
