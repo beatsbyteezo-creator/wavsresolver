@@ -5205,3 +5205,79 @@ body[data-theme] .catalog-card .catalog-media-shell .catalog-preview-button:focu
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+
+/* Downloads */
+.downloads-view {
+  --library-panel: #141414;
+  --library-row: #101010;
+  --library-hover: #1a1a1a;
+  --library-line: #ffffff1a;
+  --library-ink: #f5f5f5;
+  --library-muted: #aaa;
+}
+body[data-theme="light"] .downloads-view {
+  --library-panel: #f5f5f5;
+  --library-row: #f8f8f8;
+  --library-hover: #ededed;
+  --library-line: #00000016;
+  --library-ink: #171717;
+  --library-muted: #575757;
+}
+body[data-theme] .downloads-view .download-destination {
+  padding: 18px 22px;
+  border: 1px solid var(--library-line);
+  border-radius: 18px;
+  background: var(--library-panel);
+  box-shadow: none;
+}
+.downloads-view .download-format-note {
+  padding-top: 10px;
+  border-top: 1px solid var(--library-line);
+  color: var(--library-muted);
+}
+.downloads-view .download-queue { margin-top: 26px; }
+.downloads-view .download-queue-toolbar { margin-bottom: 12px; }
+body[data-theme] .downloads-view #download-queue-search {
+  background: var(--library-panel);
+  border-color: var(--library-line);
+  border-radius: 11px;
+}
+.downloads-view #download-queue-search::placeholder { color: var(--library-muted); opacity: 1; }
+body[data-theme] .downloads-view .download-queue-row.can-preview {
+  background: var(--library-row);
+  border: 1px solid var(--library-line);
+  border-radius: 12px;
+}
+body[data-theme] .downloads-view .download-queue-row.can-preview:is(:hover,:focus-within,.is-playing) {
+  background: var(--library-hover);
+}
+body[data-theme] .downloads-view .download-list-meta { color: var(--library-muted); }
+body[data-theme] .downloads-view .download-list-folder {
+  background: transparent;
+  color: var(--library-ink);
+  border: 1px solid var(--library-line);
+  border-radius: 8px;
+}
+body[data-theme] .downloads-view .download-list-folder:hover { background: var(--library-hover); }
+body[data-theme] .downloads-view .download-queue .download-list-play {
+  border-radius: 50%;
+  background: var(--library-ink);
+  color: var(--library-row);
+  box-shadow: none;
+}
+.downloads-view .can-preview.is-playing .download-pause { color: inherit; }
+@media (min-width: 921px) {
+  .downloads-view .download-queue-row.can-preview {
+    grid-template-columns: 38px 44px minmax(155px, 30%) minmax(0, 1fr) 124px;
+    gap: 12px;
+  }
+  .downloads-view .can-preview .download-list-info { grid-column: 3; }
+  .downloads-view .download-waveform { grid-column: 4; height: 38px; }
+}
+@media (max-width: 540px) {
+  body[data-theme] .downloads-view .download-destination { padding: 14px; }
+  .downloads-view .download-queue-row.can-preview {
+    grid-template-columns: 36px 36px minmax(0, 1fr);
+  }
+  .downloads-view .can-preview .download-list-folder { grid-column: 3; grid-row: 3; justify-self: end; }
+}
