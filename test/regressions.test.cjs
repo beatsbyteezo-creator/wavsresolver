@@ -35,6 +35,7 @@ test('o player informa a falha de reprodução da sample ativa', async () => {
     showBottomPlayer() {},
     bottomPlayerTitle: element,
     bottomPlayerSubtitle: element,
+    animatePlayerCover() {},
     coverUrl: () => '',
     bottomPlayerCover: element,
     bottomPlayerCoverFallback: element,

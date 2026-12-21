@@ -5326,3 +5326,54 @@ body[data-theme] .downloads-view .download-queue .download-list-play {
   font-size: 11px;
 }
 #download-status.motion-pack-done .download-progress-track { display: none; }
+
+/* Navigation, track art and save feedback */
+.sidebar-motion-marker { display: none; }
+@media (min-width: 1151px) {
+  .app-sidebar .sidebar-navigation { position: relative; }
+  body[data-theme] .app-sidebar .sidebar-link.is-active::before { visibility: hidden; }
+  .sidebar-motion-marker {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    width: 3px;
+    height: 17px;
+    border-radius: 9px;
+    background: var(--fg);
+    pointer-events: none;
+  }
+  .sidebar-motion-label {
+    font-size: 14px;
+    max-width: 110px;
+    overflow: hidden;
+    opacity: 1;
+  }
+  body.sidebar-collapsed .sidebar-motion-label { max-width: 0; opacity: 0; }
+}
+@media (min-width: 1151px) and (prefers-reduced-motion: no-preference) {
+  .sidebar-motion-marker { transition: transform 230ms cubic-bezier(.2,.8,.25,1); }
+  .sidebar-motion-label { transition: max-width 200ms ease, opacity 150ms ease; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .favorite-pack-button.favorite-motion-confirmed { animation: favorite-confirm 270ms ease-out; }
+  .favorite-pack-button.favorite-motion-confirmed::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px solid #eddacb;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: favorite-ring 330ms ease-out both;
+  }
+}
+@keyframes favorite-confirm {
+  0% { transform: scale(.86); }
+  55% { transform: scale(1.12); }
+  100% { transform: none; }
+}
+@keyframes favorite-ring {
+  from { transform: scale(.6); opacity: 1; }
+  to { transform: scale(1.45); opacity: 0; }
+}

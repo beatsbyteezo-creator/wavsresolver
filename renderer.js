@@ -52,12 +52,31 @@ const homeNavigationButton = document.querySelector('#nav-home');
 const themeToggleButton = document.querySelector('#theme-toggle');
 const sidebarFold = document.querySelector('.sidebar-fold');
 const sidebarKey = 'wavsresolver.sidebarCollapsed';
+const sidebarNavigation = document.querySelector('.sidebar-navigation');
+const sidebarMarker = document.createElement('span');
+sidebarMarker.className = 'sidebar-motion-marker';
+sidebarMarker.setAttribute('aria-hidden', 'true');
+sidebarNavigation.prepend(sidebarMarker);
+for (const button of sidebarNavigation.querySelectorAll('.sidebar-link')) {
+  const text = [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+  if (!text) continue;
+  const label = document.createElement('span');
+  label.className = 'sidebar-motion-label';
+  label.textContent = text.textContent.trim();
+  text.replaceWith(label);
+}
+function positionSidebarMarker() {
+  const active = sidebarNavigation.querySelector('.sidebar-link.is-active');
+  if (active) sidebarMarker.style.transform = 'translateY(' + (active.offsetTop + (active.offsetHeight - 17) / 2) + 'px)';
+}
+new ResizeObserver(positionSidebarMarker).observe(sidebarNavigation);
 
 function setSidebarCollapsed(collapsed) {
   document.body.classList.toggle('sidebar-collapsed', collapsed);
   sidebarFold.setAttribute('aria-expanded', String(!collapsed));
   sidebarFold.title = collapsed ? 'Expandir menu' : 'Recolher menu';
   sidebarFold.setAttribute('aria-label', sidebarFold.title);
+  positionSidebarMarker();
 }
 
 let startCollapsed = false;
@@ -78,6 +97,17 @@ const bottomPlayer = document.querySelector('#bottom-player');
 const bottomPlayerAudio = document.querySelector('#bottom-player-audio');
 const bottomPlayerCover = document.querySelector('#bottom-player-cover');
 const bottomPlayerCoverFallback = document.querySelector('#bottom-player-cover-fallback');
+const reduceInterfaceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let playerCoverMotion;
+function animatePlayerCover(cover) {
+  playerCoverMotion?.cancel();
+  if (reduceInterfaceMotion.matches) return;
+  const art = cover ? bottomPlayerCover : bottomPlayerCoverFallback;
+  playerCoverMotion = art.animate([
+    { opacity: .2, transform: 'translateY(5px) scale(.94)' },
+    { opacity: 1, transform: 'none' }
+  ], { duration: 260, easing: 'ease-out' });
+}
 const bottomPlayerTitle = document.querySelector('#bottom-player-title');
 const bottomPlayerSubtitle = document.querySelector('#bottom-player-subtitle');
 const bottomPlayerDownload = document.querySelector('#bottom-player-download');
@@ -751,6 +781,7 @@ async function playPackHoverPreview(card) {
     bottomPlayerCover.classList.toggle('hidden', !cover);
     bottomPlayerCoverFallback.classList.toggle('hidden', Boolean(cover));
     if (cover) bottomPlayerCover.src = cover;
+    animatePlayerCover(cover);
     bottomPlayerDownload.classList.remove('hidden');
     for (const [key, value] of Object.entries({ url, title: pack.title || 'wavs-pack-preview', tempo: '', author: creator, organization: JSON.stringify(downloadDetails(pack)) })) {
       bottomPlayerDownload.dataset[key] = String(value);
@@ -974,6 +1005,13 @@ async function toggleFavoritePack(packId) {
     updateCatalogNavigation();
     setStatus(result.saved ? 'Pack salvo neste computador.' : 'Pack removido dos salvos.', true);
     renderCatalog();
+    if (result.saved && !reduceInterfaceMotion.matches) {
+      for (const button of document.querySelectorAll('.favorite-pack-button.is-saved')) {
+        if (button.dataset.packId !== String(packId)) continue;
+        button.classList.remove('favorite-motion-confirmed');
+        requestAnimationFrame(() => button.classList.add('favorite-motion-confirmed'));
+      }
+    }
     const detailButton = panel.querySelector('.pack-favorite');
     if (detailButton && String(currentPack?.pack.id) === String(packId)) {
       const saved = favoritePacks.some((favorite) => String(favorite.id) === String(packId));
@@ -2228,6 +2266,7 @@ function updateCatalogNavigation() {
   homeView ? homeNavigationButton.setAttribute('aria-current', 'page') : homeNavigationButton.removeAttribute('aria-current');
   exploreView ? exploreNavigationButton.setAttribute('aria-current', 'page') : exploreNavigationButton.removeAttribute('aria-current');
   favoritesView ? favoritesNavigationButton.setAttribute('aria-current', 'page') : favoritesNavigationButton.removeAttribute('aria-current');
+  positionSidebarMarker();
   updateFavoriteCount();
 }
 
@@ -2701,6 +2740,7 @@ async function playSample(index) {
   bottomPlayerCover.classList.toggle('hidden', !cover);
   bottomPlayerCoverFallback.classList.toggle('hidden', Boolean(cover));
   if (cover) bottomPlayerCover.src = cover;
+  animatePlayerCover(cover);
   bottomPlayerDownload.classList.remove('hidden');
   for (const [key, value] of Object.entries({
     organization: JSON.stringify(downloadDetails(pack, sample)),
@@ -3262,6 +3302,7 @@ async function playDownloadedPreview(entry, fraction = null) {
     bottomPlayerCover.classList.toggle('hidden', !cover);
     bottomPlayerCoverFallback.classList.toggle('hidden', Boolean(cover));
     if (cover) bottomPlayerCover.src = cover;
+    animatePlayerCover(cover);
     downloadPreview.src = source;
     window.PreviewTools.setTrack({ mp3: source, tempo: downloadBpm(entry) });
     downloadPreview.load();
