@@ -353,6 +353,10 @@ function dismissDownloadStatus() {
 const noticeTitle = document.querySelector('#notice-title');
 const noticeDetail = document.querySelector('#notice-detail');
 const noticeMeta = document.querySelector('#notice-meta');
+const noticeOpenFolder = document.querySelector('#notice-open-folder');
+noticeOpenFolder.addEventListener('click', () => {
+  if (noticeOpenFolder.dataset.url) void openSampleDirectory(noticeOpenFolder.dataset.url);
+});
 function setNoticeProgress(percent) {
   if (percent == null) downloadProgressBar.removeAttribute('value');
   else { downloadProgressBar.value = percent; downloadStatus.style.setProperty('--fraction', String(downloadProgressBar.value / 100)); }
@@ -363,6 +367,10 @@ function setDownloadStatus(message, success = false, presentation = null) {
   const progress = !downloadProgressBar.classList.contains('hidden');
   const kind = presentation?.kind || (progress ? 'progress' : success ? 'done' : 'message');
   downloadStatus.dataset.kind = kind;
+  const completedPackUrl = kind === 'done' ? presentation?.completedPackUrl : '';
+  noticeOpenFolder.dataset.url = completedPackUrl || '';
+  noticeOpenFolder.classList.toggle('hidden', !completedPackUrl);
+  downloadStatus.classList.toggle('motion-pack-done', Boolean(completedPackUrl));
   const title = presentation?.heading || (kind === 'done' ? 'Download concluído' : kind === 'progress' ? 'Baixando arquivo' : message);
   const detail = presentation?.detail || (title !== message ? message : '');
   if (noticeTitle.textContent !== title) noticeTitle.textContent = title || '';
@@ -383,7 +391,7 @@ function setDownloadStatus(message, success = false, presentation = null) {
   downloadStatus.classList.toggle('success', success);
   downloadStatus.setAttribute('aria-busy', String(activeDownloadJobs.size > 0));
   if (message && activeDownloadJobs.size === 0 && !activePackDownload) {
-    downloadStatusDismissTimer = setTimeout(dismissDownloadStatus, 3600);
+    downloadStatusDismissTimer = setTimeout(dismissDownloadStatus, completedPackUrl ? 7200 : 3600);
   }
 }
 function updateDownloadStatus(data) {
@@ -3379,6 +3387,7 @@ async function downloadEntirePack(button) {
   let failed = 0;
 
   try {
+    let completedPackUrl;
     for (let index = 0; index < downloadable.length; index += 1) {
       if (task.cancelled) break;
       const sample = downloadable[index];
@@ -3456,7 +3465,10 @@ async function downloadEntirePack(button) {
       task.currentDownloadId = '';
       task.currentSampleUrl = '';
       task.finishedCount += 1;
-      if (completion.state === 'completed') downloaded += 1;
+      if (completion.state === 'completed') {
+        downloaded += 1;
+        completedPackUrl = sample.mp3;
+      }
       else if (completion.state === 'cancelled') {
         task.cancelled = true;
       } else failed += 1;
@@ -3472,7 +3484,7 @@ async function downloadEntirePack(button) {
     activePackDownload = null;
     if (downloaded > 0) playNotificationBubble();
     setDownloadStatus(summary, !task.cancelled && failed === 0, {
-      title: folder, cover, kind: task.cancelled || failed ? 'message' : 'done',
+      title: folder, cover, completedPackUrl, kind: task.cancelled || failed ? 'message' : 'done',
       heading: task.cancelled ? 'Download interrompido' : failed ? 'Pack com falhas' : 'Download concluído',
       detail: !task.cancelled && !failed && !skipped && !unavailableCount
         ? folder + ' · ' + downloaded + (downloaded === 1 ? ' sample baixada' : ' samples baixadas') : summary
@@ -4091,16 +4103,16 @@ function openCatalogAfterUpdateCheck() {
     label.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: .72, transform: 'none' }], { duration: 340, easing: 'ease-out' });
   };
   async function playIntro() {
-    await wait(1150);
+    await wait(750);
     if (!intro.isConnected) return;
     stage('Carregando packs');
-    await Promise.all([loading, wait(1400)]);
+    await Promise.all([loading, wait(1130)]);
     if (!intro.isConnected) return;
     if (catalogPacks.length || discoveryPacks.length) {
       stage('Bem-vindo ao WavsResolver');
-      await wait(1050);
+      await wait(600);
     }
-    if (intro.isConnected) intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 520, easing: 'ease-in-out' }).onfinish = dismiss;
+    if (intro.isConnected) intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'ease-in' }).onfinish = dismiss;
   }
   void playIntro();
 }

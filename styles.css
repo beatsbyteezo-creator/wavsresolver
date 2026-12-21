@@ -5281,3 +5281,48 @@ body[data-theme] .downloads-view .download-queue .download-list-play {
   }
   .downloads-view .can-preview .download-list-folder { grid-column: 3; grid-row: 3; justify-self: end; }
 }
+
+/* Intro A and pack completion */
+@media (prefers-reduced-motion: no-preference) {
+  #startup .startup-art { animation-duration: .58s; }
+  #startup :is(.startup-sleeve, .startup-record) {
+    animation-duration: 1.08s;
+    animation-delay: .21s;
+  }
+  #download-status.motion-pack-done .download-status-icon {
+    animation: pack-complete-stamp .34s cubic-bezier(.2,.8,.3,1.25) both;
+  }
+}
+@keyframes pack-complete-stamp {
+  from { transform: scale(.86); filter: brightness(1.7); }
+  to { transform: none; filter: none; }
+}
+#download-status.motion-pack-done .download-status-icon { position: relative; }
+#download-status.motion-pack-done .download-status-icon::after {
+  content: '✓';
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #b9efc7;
+  color: #183320;
+  font-size: 12px;
+  font-weight: 800;
+}
+#download-status.motion-pack-done { grid-template-rows: auto auto; row-gap: 4px; }
+#notice-open-folder {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  padding: 5px 9px;
+  border: 1px solid var(--toast-edge);
+  border-radius: 8px;
+  background: var(--control-face);
+  color: inherit;
+  font-size: 11px;
+}
+#download-status.motion-pack-done .download-progress-track { display: none; }
